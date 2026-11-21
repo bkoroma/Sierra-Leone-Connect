@@ -1057,7 +1057,11 @@ async function renderMe() {
   $('#me-prefs').onclick = prefsSheet;
   $('#me-safety').onclick = () => infoSheet('safety');
   $$('.js-i', v).forEach(a => a.onclick = e => { e.preventDefault(); infoSheet(a.dataset.i); });
-  $('#me-pause').onchange = async e => { me = await api.saveProfile({ paused: e.target.checked }); toast(e.target.checked ? 'Profile paused — you are hidden from Discover.' : 'Welcome back! You are visible again.'); };
+  $('#me-pause').onchange = async e => {
+    const on = e.target.checked;
+    try { me = await api.saveProfile({ paused: on }); toast(on ? 'Profile paused — you are hidden from Discover.' : 'Welcome back! You are visible again.'); }
+    catch (x) { e.target.checked = !on; toast(x.message, 'error'); } // the switch shows what's actually saved
+  };
   $('#me-out').onclick = () => logout();
   $('#me-pw').onclick = () => passwordSheet(false);
   $('#me-help').onclick = helpSheet;
@@ -1135,7 +1139,7 @@ async function logout(msg) {
 }
 
 // ───────────────────────── Compatibility questions UI ─────────────────────────
-function questionEditor(el, q, existing, onSave, onSkip) {
+function questionEditor(el, q, existing, onSave, onSkip, onRemove) {
   const st = existing ? { m: existing.m, a: [...existing.a], i: existing.i } : { m: null, a: [], i: 2 };
   const draw = () => {
     el.innerHTML = h`<div class="qcard"><div class="qcat">${Q_CATS[q.cat]}</div><h2>${q.text}</h2>
@@ -1146,11 +1150,15 @@ function questionEditor(el, q, existing, onSave, onSkip) {
       <div class="qsec">How much does it matter?</div>
       <div class="imp">${IMPORTANCE.map((x, k) => h`<button type="button" data-i="${k}" aria-pressed="${String(st.i === k)}" class="${k === 4 ? 'deal' : ''}">${x.label}</button>`)}</div>
       ${st.i === 4 ? h`<p class="tip">🚫 People whose answer you don't accept won't be shown to you.</p>` : ''}`}
-      <div class="row" style="margin-top:14px">${onSkip ? h`<button type="button" class="btn btn-ghost" data-skip>Skip</button>` : ''}<button type="button" class="btn btn-primary" data-save ${st.m == null ? raw('disabled') : ''}>Save</button></div></div>`;
+      <div class="row" style="margin-top:14px">${onSkip ? h`<button type="button" class="btn btn-ghost" data-skip>Skip</button>` : ''}${existing && onRemove ? h`<button type="button" class="btn btn-ghost" data-remove>Clear my answer</button>` : ''}<button type="button" class="btn btn-primary" data-save ${st.m == null ? raw('disabled') : ''}>Save</button></div></div>`;
     $$('[data-m]', el).forEach(b => b.onclick = () => { const k = +b.dataset.m; if (st.m !== k) { st.m = k; if (!existing) st.a = [k]; else if (!st.a.includes(k)) st.a.push(k); } draw(); });
     $$('[data-a]', el).forEach(b => b.onclick = () => { const k = +b.dataset.a; st.a = st.a.includes(k) ? st.a.filter(x => x !== k) : [...st.a, k]; draw(); });
     $$('[data-i]', el).forEach(b => b.onclick = () => { st.i = +b.dataset.i; draw(); });
     if ($('[data-skip]', el)) $('[data-skip]', el).onclick = onSkip;
+    if ($('[data-remove]', el)) $('[data-remove]', el).onclick = async e => {
+      e.target.disabled = true;
+      try { await onRemove(); } catch (x) { toast(x.message, 'error'); e.target.disabled = false; }
+    };
     $('[data-save]', el).onclick = async e => {
       if (!st.a.length) return toast('Pick at least one answer you\'d accept.');
       e.target.disabled = true;
@@ -1162,6 +1170,7 @@ function questionEditor(el, q, existing, onSave, onSkip) {
 
 async function afterAnswer(qid, ans) {
   me.answers = { ...(me.answers || {}), [qid]: ans };
+  if (ans == null) delete me.answers[qid];
   me.answersCount = Object.keys(me.answers).length;
   if (location.hash.startsWith('#/discover')) loadDeck(); // scores changed — re-rank in place
 }
@@ -1196,7 +1205,12 @@ function answerFlow(qid = null, backCat = null, qotd = false) {
     if (qotd) { closeSheet(); toast('+1 Oya! unlocked for today ⭐'); updateQuota(); $('#dq') && ($('#dq').innerHTML = ''); return; }
     toast('Saved ✓');
     if (backCat != null) questionsSheet(backCat); else answerFlow();
-  }, qid || qotd ? null : () => { closeSheet(); });
+  }, qid || qotd ? null : () => { closeSheet(); }, qotd ? null : async () => {
+    await api.removeAnswer(q.id);
+    await afterAnswer(q.id, null);
+    toast('Answer cleared');
+    if (backCat != null) questionsSheet(backCat); else questionsSheet();
+  });
   if (location.hash.startsWith('#/me')) sheetEls.onClose = () => renderMe();
 }
 
@@ -1284,7 +1298,7 @@ function voiceIntroSheet() {
       <button class="btn btn-danger btn-block" id="vi-del" style="margin-top:10px">Remove</button></div>`);
     bindVoice(sh);
     $('#vi-new', sh).onclick = () => { closeSheet(); setTimeout(recordIntro, 340); };
-    $('#vi-del', sh).onclick = async () => { me = await api.saveProfile({ voice: null }); closeSheet(); toast('Voice intro removed'); renderMe(); };
+    $('#vi-del', sh).onclick = async () => { try { me = await api.saveProfile({ voice: null }); closeSheet(); toast('Voice intro removed'); renderMe(); } catch (e) { toast(e.message, 'error'); } };
     return;
   }
   recordIntro();

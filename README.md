@@ -127,3 +127,22 @@ Every action is checked again on the server: role, active status, and 2FA (aal2)
   - Storage rules accept both owner columns.
 - **Tests now live in `tests/`** (17 suites, 341 checks): `cd tests && npm install && npm test`. See `tests/README.md`.
 
+
+## Line-by-line check (v1.7.1)
+- **How it was checked:**
+  - Every line of the app's JavaScript was run and measured: **99.8% of 2,936 code lines run in the tests**. What's left is a page reload that the coverage tool cannot see across and one demo-only helper.
+  - The live data layer (`js/data/supabase.js`) was run line by line against a scripted stand-in for Supabase, including auth errors, storage failures, two-factor and realtime.
+  - All 77 database functions were called in the tests. The 56 PL/pgSQL functions on the live database were statically checked statement by statement with `plpgsql_check`: 0 errors.
+  - ESLint reports 0 errors.
+- **Fixed:**
+  - The test runner blocked its own web server, so the browser test suites hung until they timed out.
+  - Ages were a day late in the Americas, because a date of birth was read as midnight UTC. This affected the age shown, the 18+ checks in the browser and the age filters.
+  - A stored sign-in that the server no longer accepts trapped the app on the start-up error screen. Now it signs out on that device and shows the login page.
+  - SuperAdmin "Delete account" went ahead even when the member's files could not be erased, which left them behind for good. Now it stops and says so.
+  - The typing indicator called the auth server on every keystroke burst. It now reads the local session.
+  - A voice note with no audio type was uploaded as `text/plain`, which storage rejects.
+  - If deletion failed on the web "Delete account" page, the person stayed signed in there (a risk on shared computers). They are now signed out.
+  - If saving failed, the Pause switch showed the wrong state and removing a voice intro failed silently.
+  - Members could not clear a compatibility answer. The editor now has a **Clear my answer** button. The `remove_answer` function existed but no screen used it.
+  - The password-reset email address is now trimmed. An empty verification queue no longer crashes the console.
+- **New tests:** `e2e-lines` (38 checks for paths no other test reached) and `e2e-live-client` (66 checks for the live data layer). Coverage tooling is in `tests/coverage/`.

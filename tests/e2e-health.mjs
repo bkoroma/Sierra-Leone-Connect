@@ -33,7 +33,7 @@ await step('member: sign up via API + onboarded', async () => {
   await setDb(`Object.assign(d.profiles['${mid}'], { termsVersion: '2026-11-11', termsAcceptedAt: new Date().toISOString(), sensitiveConsentAt: new Date().toISOString(), onboarded: true, intent: 'serious', photos: [d.profiles[Object.keys(d.profiles)[0]].photos[0]], bio: 'Hello there from Freetown!' })`);
   await page.goto(B + '#/me'); await page.reload(); await page.waitForSelector('#me-pw');
 });
-await step('member: version in footer comes from config (v1.7.0)', async () => { assert(/v1\.7\.0/.test(await page.textContent('#view')), 'version'); });
+await step("member: version in footer comes from config", async () => { const { CONFIG } = await import(ROOT + "/js/config.js"); assert((await page.textContent("#view")).includes("v" + CONFIG.VERSION), "version"); });
 await step('member: change password — mismatch rejected, then saved; old password stops working', async () => {
   await page.click('#me-pw'); await page.waitForSelector('#pw-f');
   await page.fill('[name=pw]', 'NewPass#456'); await page.fill('[name=pw2]', 'Different#1'); await page.click('#pw-f button');

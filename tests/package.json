@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node run-all.mjs",
-    "lint": "eslint -c eslint.config.mjs ../js ../sw.js"
+    "lint": "cd .. && tests/node_modules/.bin/eslint -c tests/eslint.config.mjs js sw.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.13",

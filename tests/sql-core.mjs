@@ -148,4 +148,14 @@ await t('match expiry: fresh match w/o messages has expiresAt; extend once; expi
 });
 await t('voice intro must be https', async () => { let bad = false; try { await as('d', `select public.save_profile('{"voice":"javascript:x"}'::jsonb)`); } catch { bad = true; } if (!bad) throw new Error('accepted'); await as('d', `select public.save_profile($1::jsonb)`, [JSON.stringify({ voice: 'https://proj.supabase.co/storage/v1/object/public/photos/__ME__/v1.webm' })]); const r = await as('e', `select public.my_matches() r`); if (!r.r[0].other.voice) throw new Error('voice not public'); });
 
+await t('remove_answer clears only my own answer', async () => {
+  await as('d', `select public.save_answer('kids_want',0,'{0}',2)`); await as('e', `select public.save_answer('kids_want',1,'{1}',2)`);
+  const before = (await as('d', `select public.get_me() r`)).r.answersCount;
+  await as('d', `select public.remove_answer('kids_want')`);
+  const me = (await as('d', `select public.get_me() r`)).r;
+  if (me.answers?.kids_want || me.answersCount !== before - 1) throw new Error(JSON.stringify([before, me.answersCount]));
+  const other = (await as('e', `select public.get_me() r`)).r; if (!other.answers?.kids_want) throw new Error('removed someone else\'s answer');
+  await as('d', `select public.remove_answer('never_answered')`); // no-op, no error
+});
+
 console.log(`\n${ok} passed, ${bad} failed`);

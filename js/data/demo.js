@@ -661,7 +661,7 @@ export const demo = {
       return { days, signups: count(Object.values(db.users).filter(u => u.role === 'user'), u => u.createdAt), matches: count(db.matches, m => m.at), messages: count(db.messages, m => m.at), likes: count(likes, x => x.at), byCountry, byIntent, byGender,
         totals: { members: members.length, onboarded: members.filter(p => p.onboarded || p.bot).length, verified: members.filter(p => p.verified).length, likes: likes.length, matches: db.matches.length, conversations: new Set(db.messages.map(m => m.matchId)).size } };
     },
-    async resetDemo() { const me = requireStaff('superadmin'); localStorage.removeItem(KEY); db = null; load(); await seedStaff(); localStorage.removeItem(SESS); }
+    async resetDemo() { requireStaff('superadmin'); localStorage.removeItem(KEY); db = null; load(); await seedStaff(); localStorage.removeItem(SESS); }
   }
 };
 

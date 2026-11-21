@@ -48,6 +48,8 @@ export async function createSupabaseApi(cfg) {
     throw Object.assign(new Error(hit ? hit[2] : e.message), { code: hit ? hit[1] : e.code });
   };
   const userId = async () => (await sb.auth.getUser()).data.user?.id;
+  // Read from the locally stored session (no network round trip) — used for things sent many times, like typing.
+  const localUserId = async () => (await sb.auth.getSession()).data.session?.user?.id;
   const mapMsg = r => ({ id: r.id, matchId: r.match_id, from: r.sender, body: r.body, kind: r.kind || 'text', media: r.media, meta: r.meta, ctx: r.ctx, at: r.created_at, flagged: r.flagged || [] });
   const chans = new Map(); const signed = new Map();
   const extOf = type => /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
@@ -105,11 +107,18 @@ export async function createSupabaseApi(cfg) {
     async logError(page, message, stack = '') {
       try { await sb.rpc('log_client_error', { p_page: page, p_message: String(message || ''), p_stack: String(stack || ''), p_ua: navigator.userAgent, p_version: cfg.VERSION || '' }); } catch { /* ignore */ }
     },
-    async resetPassword(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: webHome() }); authErr(error); return { ok: true, note: 'Check your email for a reset link.' }; },
+    async resetPassword(email) { const { error } = await sb.auth.resetPasswordForEmail(String(email).trim(), { redirectTo: webHome() }); authErr(error); return { ok: true, note: 'Check your email for a reset link.' }; },
     async session() {
       const { data } = await sb.auth.getSession();
       if (!data.session) return null;
-      const s = await rpc('my_session');
+      let s;
+      // A stored sign-in the server no longer accepts (revoked, or the project's keys changed) must not trap the app
+      // on its start-up error screen: forget it on this device and start signed out.
+      try { s = await rpc('my_session'); } catch (e) {
+        if (e.code !== 'auth') throw e;
+        lostFired = false; try { await sb.auth.signOut({ scope: 'local' }); } catch { /* already gone */ }
+        return null;
+      }
       if (!s) return null;
       const aal = (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel || 'aal1';
       return { ...s, aal };
@@ -128,7 +137,7 @@ export async function createSupabaseApi(cfg) {
     },
     async uploadVoice(dataUrl, matchId) {
       const id = await userId(); if (!id) throw new Error('Please log in again.');
-      const blob = await toBlob(dataUrl); const type = (blob.type || 'audio/webm').split(';')[0];
+      const blob = await toBlob(dataUrl); const bt = (blob.type || '').split(';')[0]; const type = /^audio\//.test(bt) ? bt : 'audio/webm';
       if (blob.size > 2 * 1024 * 1024) throw new Error('Recording is too long.');
       const bucket = matchId ? 'voice' : 'photos', path = `${matchId || id}/${uid()}.${extOf(type)}`;
       const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: type, upsert: false });
@@ -175,7 +184,7 @@ export async function createSupabaseApi(cfg) {
     messages: id => rpc('get_messages', { p_match: id }),
     send: (id, body, o = {}) => rpc('send_message', { p_match: id, p_body: body || '', p_kind: o.kind || 'text', p_media: o.media || null, p_meta: o.meta || null }),
     extendMatch: id => rpc('extend_match', { p_match: id }),
-    async typing(matchId) { const me = await userId(); chans.get(matchId)?.send({ type: 'broadcast', event: 'typing', payload: { from: me } }); },
+    async typing(matchId) { const me = await localUserId(); chans.get(matchId)?.send({ type: 'broadcast', event: 'typing', payload: { from: me } }); },
     unmatch: id => rpc('unmatch', { p_match: id }),
     report: (target, reason, details = '', messageId = null) => rpc('report_user', { p_target: target, p_reason: reason, p_details: details, p_message: messageId }),
     block: target => rpc('block_user', { p_target: target }),
@@ -223,7 +232,11 @@ export async function createSupabaseApi(cfg) {
         const byBucket = {};
         for (const f of files || []) (byBucket[f.bucket] ||= []).push(f.path);
         for (const [bucket, paths] of Object.entries(byBucket)) {
-          for (let i = 0; i < paths.length; i += 100) await sb.storage.from(bucket).remove(paths.slice(i, i + 100));
+          for (let i = 0; i < paths.length; i += 100) {
+            // Stop if the files can't be erased: deleting the account first would leave them behind for good.
+            const { error } = await sb.storage.from(bucket).remove(paths.slice(i, i + 100));
+            if (error) throw new Error('Their uploads couldn\'t be erased, so the account was not deleted. Please try again.');
+          }
         }
         await rpc('super_delete_user', { p_id: id });
       },
@@ -231,7 +244,7 @@ export async function createSupabaseApi(cfg) {
       resolveReport: (id, action, note = '', days = null) => rpc('admin_handle_report', { p_id: id, p_action: action, p_note: note || '', p_days: days }),
       async verifications() {
         const rows = await rpc('admin_verifications');
-        return Promise.all(rows.map(async r => {
+        return Promise.all((rows || []).map(async r => {
           const path = (r.verificationSelfie || '').replace(/^verifications\//, '');
           selfiePaths.set(r.id, path);
           const { data } = path ? await sb.storage.from('verifications').createSignedUrl(path, 600) : { data: null };

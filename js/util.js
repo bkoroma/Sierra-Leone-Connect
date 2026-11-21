@@ -17,10 +17,14 @@ export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math
 
 export function ageOf(dob) {
   if (!dob) return null;
-  const d = new Date(dob), n = new Date();
-  let a = n.getFullYear() - d.getFullYear();
-  const m = n.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && n.getDate() < d.getDate())) a--;
+  // A date of birth is a calendar date, not a moment: "1995-06-01" parsed with new Date() is midnight UTC, which is
+  // still 31 May in the Americas — the age would flip a day late there. Read the parts directly instead.
+  const p = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dob));
+  const d = p ? { y: +p[1], m: +p[2] - 1, day: +p[3] } : (x => ({ y: x.getFullYear(), m: x.getMonth(), day: x.getDate() }))(new Date(dob));
+  if (Number.isNaN(d.y)) return null;
+  const n = new Date();
+  let a = n.getFullYear() - d.y;
+  if (n.getMonth() < d.m || (n.getMonth() === d.m && n.getDate() < d.day)) a--;
   return a;
 }
 
