@@ -117,7 +117,7 @@ await step('console: business details saved and shown on legal pages', async () 
 });
 await step('health: business details + consent checks present', async () => {
   await page.goto(B + 'superadmin.html#health'); await page.reload(); await page.waitForSelector('.checks');
-  const t = await page.textContent('.checks'); assert(/Business details on legal pages/.test(t) && /Koroma Digital LLC/.test(t) && /Member consent records/.test(t) && /Schema 17/.test(t), t.slice(0, 300));
+  const t = await page.textContent('.checks'); assert(/Business details on legal pages/.test(t) && /Koroma Digital LLC/.test(t) && /Member consent records/.test(t) && /Schema 18/.test(t), t.slice(0, 300));
 });
 await step('verification decision deletes the selfie', async () => {
   await page.goto(B + 'superadmin.html#verify'); await page.reload(); await page.waitForSelector('[data-v][data-ok="1"]');

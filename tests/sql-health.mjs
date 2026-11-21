@@ -63,7 +63,7 @@ await t('super_health shape: tables, storage, auth, staff 2FA, backlog, errors',
   await db.query(`insert into storage.objects (bucket_id, name, owner, metadata) values ('photos', 'a/1.jpg', $1, '{"size": 1000}'), ('photos', 'a/2.jpg', $1, '{"size": 500}')`, [ids.m1]);
   await as('m2', `select public.report_user($1, 'Other', 'x')`, [ids.m1]);
   const h = (await as('sup', `select public.super_health() r`)).r;
-  assert(h.schema === 17 && h.tables.profiles === 7 && h.tables.client_errors === 2, 'tables ' + JSON.stringify(h.tables));
+  assert(h.schema === 18 && h.tables.profiles === 7 && h.tables.client_errors === 2, 'tables ' + JSON.stringify(h.tables));
   const ph = h.storage.find(b => b.bucket === 'photos'); assert(ph.files === 2 && Number(ph.bytes) === 1500, JSON.stringify(h.storage));
   assert(h.auth.users === 7 && h.auth.unconfirmed7d === 1, JSON.stringify(h.auth));
   assert(h.staff.superadmins === 2 && h.staff.without2fa.length === 3 && !h.staff.without2fa.includes('sup@x.com'), JSON.stringify(h.staff));

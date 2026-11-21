@@ -35,7 +35,7 @@ await page.goto(B); await page.evaluate(() => localStorage.clear()); await page.
 await step('sign up and finish onboarding', async () => {
   await page.click('#tab-signup');
   await page.check('#form-signup [name=gender][value=woman]', { force: true }); await page.fill('#form-signup [name=firstName]', 'Isatu'); await page.fill('#form-signup [name=lastName]', 'Sesay'); await page.fill('#form-signup [name=username]', 'isatu_lines'); await page.selectOption('#su-country', 'Sierra Leone');
-  await page.fill('#form-signup [name=email]', 'isatu@test.com'); await page.fill('#form-signup [name=password]', 'Password123'); await page.fill('#form-signup [name=password2]', 'Password123');
+  await page.fill('#form-signup [name=email]', 'isatu@test.com'); await page.fill('#form-signup [name=password]', 'Kenema2026rain'); await page.fill('#form-signup [name=password2]', 'Kenema2026rain');
   await page.fill('#form-signup [name=dob]', '1994-03-03'); await page.click('#form-signup .toggle'); await page.click('#form-signup label:has([name=sensitive]) .toggle'); await page.click('#form-signup [type=submit]');
   await page.waitForSelector('.onb');
   await page.fill('#f-name', 'Isatu'); await page.click('#onb-next');
@@ -238,10 +238,10 @@ await step('"Download my data" inside the Android app copies to the clipboard', 
 });
 await step('change password: mismatch and short checks', async () => {
   await page.click('#me-pw'); await page.waitForSelector('#pw-f');
-  await page.fill('#pw-f [name=pw]', 'short'); await page.fill('#pw-f [name=pw2]', 'short'); await page.click('#pw-f button'); assert(/8 characters/.test(await page.textContent('#pw-err')));
-  await page.fill('#pw-f [name=pw]', 'Password456'); await page.fill('#pw-f [name=pw2]', 'Password457'); await page.click('#pw-f button'); assert(/match/.test(await page.textContent('#pw-err')));
+  await page.fill('#pw-f [name=pw]', 'short'); await page.fill('#pw-f [name=pw2]', 'short'); await page.click('#pw-f button'); assert(/10 characters/.test(await page.textContent('#pw-err')));
+  await page.fill('#pw-f [name=pw]', 'Makeni2027hill'); await page.fill('#pw-f [name=pw2]', 'Makeni2027hilk'); await page.click('#pw-f button'); assert(/match/.test(await page.textContent('#pw-err')));
   await page.evaluate(async () => { const m = await import('/js/data/index.js'); const api = await m.getApi(); window.__up = api.updatePassword; api.updatePassword = async () => { throw new Error('Choose a password you haven\'t used before.'); }; });
-  await page.fill('#pw-f [name=pw2]', 'Password456'); await page.click('#pw-f button'); await page.waitForFunction(() => /haven't used/.test(document.querySelector('#pw-err').textContent));
+  await page.fill('#pw-f [name=pw2]', 'Makeni2027hill'); await page.click('#pw-f button'); await page.waitForFunction(() => /haven't used/.test(document.querySelector('#pw-err').textContent));
   assert(!(await page.$eval('#pw-f button', b => b.disabled)), 'button stays disabled after an error');
   await page.evaluate(async () => { const m = await import('/js/data/index.js'); (await m.getApi()).updatePassword = window.__up; });
   await page.click('#pw-f button'); await toastHas(/Password updated/);
@@ -251,6 +251,39 @@ await step('failed account deletion keeps the member signed in with a message', 
   await page.click('#me-del'); await page.waitForSelector('.sheet.show input'); await page.fill('.sheet.show input', 'DELETE'); await page.click('.sheet.show .btn-danger');
   await toastHas(/couldn't erase/); assert(await page.$('.nav'), 'signed out');
   await page.evaluate(async () => { const m = await import('/js/data/index.js'); (await m.getApi()).deleteAccount = window.__del; });
+});
+
+await step('date of birth is shown but locked in the profile editor', async () => {
+  await page.click('.nav a[data-r=me]'); await page.waitForSelector('.me-head');
+  await page.click('[data-edit="basics"]'); await page.waitForSelector('#f-dob');
+  assert(await page.$eval('#f-dob', e => e.disabled && e.value === '1994-03-03'), 'dob editable');
+  await page.click('#ed-s'); await toastHas(/Saved/); await page.waitForTimeout(350); // saving the rest of the step still works
+  await page.click('[data-edit="basics"]'); await page.waitForSelector('#f-dob');
+  await page.click('#ed-c'); await page.waitForTimeout(350);
+  // and the data layer refuses a change even if the field is forced open
+  const msg = await page.evaluate(async () => { const m = await import('/js/data/index.js'); try { await (await m.getApi()).saveProfile({ dob: '1980-01-01' }); return 'changed'; } catch (e) { return e.message; } });
+  assert(/can't be changed/.test(msg), msg);
+});
+await step('distances to other members are never shown below 5 km', async () => {
+  const { fmtKm } = await import(ROOT + '/js/util.js');
+  assert(fmtKm(0.3) === '<5 km' && fmtKm(4.9) === '<5 km' && fmtKm(7) === '5 km' && fmtKm(13) === '15 km', [fmtKm(0.3), fmtKm(7), fmtKm(13)].join());
+  const leak = await page.evaluate(async () => { const m = await import('/js/data/index.js'); const d = await (await m.getApi()).deck('worldwide'); const c = (d.candidates || d)[0]; return { lat: c.lat, dob: c.dob }; });
+  assert(Math.abs(leak.lat * 20 - Math.round(leak.lat * 20)) < 1e-9, 'location not on the 5 km grid: ' + leak.lat);
+});
+await step('log out of all devices', async () => {
+  await page.click('#me-outall'); await page.waitForSelector('.sheet.show .btn'); await page.click('.sheet.show .btn-primary, .sheet.show .btn-danger');
+  await page.waitForSelector('#landing:not(.hidden)'); await page.waitForFunction(() => /all devices/.test(document.querySelector('#login-err').textContent));
+  await page.fill('#form-login [name=email]', 'isatu@test.com'); await page.fill('#form-login [name=password]', 'Makeni2027hill'); await page.click('#form-login [type=submit]'); await page.waitForSelector('.nav');
+});
+await step('weak passwords are refused at sign-up', async () => {
+  const p = cur = await ctx.newPage(); watch(p, 'weakpw'); await p.goto(B); await p.evaluate(() => localStorage.removeItem('slc_session_v1')); await p.reload();
+  await p.click('#tab-signup'); await p.fill('#form-signup [name=username]', 'weak_pw_user'); await p.fill('#form-signup [name=firstName]', 'Abu'); await p.fill('#form-signup [name=lastName]', 'Bah');
+  await p.check('#form-signup [name=gender][value=man]', { force: true }); await p.selectOption('#su-country', 'Sierra Leone'); await p.fill('#form-signup [name=email]', 'abu@test.com'); await p.fill('#form-signup [name=dob]', '1990-01-01');
+  for (const [pw, re] of [['Password123', /too common/], ['abcdefghijk', /letters and numbers/], ['short1', /10 characters/]]) {
+    await p.fill('#form-signup [name=password]', pw); await p.fill('#form-signup [name=password2]', pw); await p.click('#form-signup [type=submit]');
+    await p.waitForFunction(r => new RegExp(r).test(document.querySelector('#signup-err').textContent), re.source);
+  }
+  await p.close(); cur = page;
 });
 
 // Browser storage that throws (private mode / blocked site data) must not break start-up or settings
@@ -292,6 +325,19 @@ await step('admin console: wrong password, then ban from the member panel', asyn
   await p.close(); cur = page;
 });
 
+await step('staff console signs out after 30 minutes without activity (warning first)', async () => {
+  const ic = await browser.newContext(); await ic.route('**/js/config.js*', r => r.fulfill({ contentType: 'text/javascript', body: demoCfg }));
+  const p = cur = await ic.newPage(); watch(p, 'idle');
+  await p.clock.install(); await p.goto(B + 'admin.html'); await p.waitForSelector('#lf');
+  await p.fill('[name=email]', 'admin@slconnect.demo'); await p.fill('[name=password]', 'Admin#2026'); await p.click('#lf button'); await p.waitForSelector('.kpis');
+  await p.clock.runFor('29:10'); assert(await p.$('#idle-warn'), 'no warning'); // (page timers are fake here, so no waitForSelector)
+  await p.mouse.move(10, 10); await p.mouse.down(); await p.mouse.up(); await p.clock.runFor('00:10'); assert(!(await p.$('#idle-warn')), 'activity did not dismiss the warning');
+  await p.clock.runFor('29:00'); assert(await p.$('.kpis'), 'signed out while still inside the window');
+  await p.clock.runFor('02:00'); assert(await p.$('#lf'), 'still signed in'); assert(/30 minutes/.test(await p.textContent('#root')), 'no reason shown');
+  assert(!(await p.evaluate(() => localStorage.getItem('slc_session_v1'))), 'session not cleared');
+  await ic.close(); cur = page;
+});
+
 // ═════════════ Live backend (scripted stand-in for supabase-js) ═════════════
 const FAKE = fs.readFileSync(ROOT + '/tests/e2e-live-client.mjs', 'utf8').match(/const FAKE = `([\s\S]*?)`;/)[1];
 const liveCtx = await browser.newContext({ viewport: { width: 1200, height: 860 } });
@@ -305,7 +351,7 @@ const live = async (url, script) => {
 const SETTINGS = `return { data: { requireAdminMfa: true, signupsOpen: true, maintenance: false, undoEnabled: true }, error: null }`;
 await step('live login: unconfirmed email offers to resend the confirmation', async () => {
   const p = await live('', { 'auth.getSession': 'return { data: { session: null } }', 'rpc.get_settings': SETTINGS, 'auth.signIn': `return { data: {}, error: { message: 'Email not confirmed' } }` });
-  await p.waitForSelector('#form-login'); await p.fill('#form-login [name=email]', 'new@x.io'); await p.fill('#form-login [name=password]', 'Password123'); await p.click('#form-login [type=submit]');
+  await p.waitForSelector('#form-login'); await p.fill('#form-login [name=email]', 'new@x.io'); await p.fill('#form-login [name=password]', 'Kenema2026rain'); await p.click('#form-login [type=submit]');
   await p.waitForSelector('#login-err button.link'); assert(/confirm your email/.test(await p.textContent('#login-err')));
   await p.click('#login-err button.link'); await p.waitForFunction(() => /Confirmation email sent/.test(document.querySelector('#toast')?.textContent || ''));
   const log = await p.evaluate(() => window.__fake.log.find(x => x[0] === 'auth.resend')); assert(log && log[1].email === 'new@x.io', 'resend not called');

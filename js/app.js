@@ -1,6 +1,6 @@
 // Sierra Leone Connect — member app
 import { getApi } from './data/index.js';
-import { $, $$, h, raw, esc, safeImg, ageOf, timeAgo, isOnline, fmtKm, toast, resizeImage, todayKey, scamCheck, store } from './util.js';
+import { $, $$, h, raw, esc, safeImg, ageOf, timeAgo, isOnline, fmtKm, toast, resizeImage, todayKey, scamCheck, store, passwordProblem } from './util.js';
 import { DISTRICTS, HERITAGE, FAITHS, LANGUAGES, INTENTS, intentById, INTERESTS, PROMPTS, CITIES, flagOf, REPORT_REASONS, DECK_MODES, ICEBREAKERS, QUESTIONS, Q_CATS, IMPORTANCE, qById, THIS_OR_THAT } from './constants.js';
 import { rankDeck, score, completeness, openers, fullPrefs } from './match.js';
 import { I } from './icons.js';
@@ -164,7 +164,7 @@ function bindLanding() {
     if (!USERNAME_RE.test(username)) { err.textContent = 'Choose a valid username.'; return; }
     if (isReservedUsername(username)) { err.textContent = `@${username} isn't available — try another username.`; return; }
     if (!country) { err.textContent = 'Choose your country.'; return; }
-    if (String(f.get('password')).length < 8) { err.textContent = 'Password must be at least 8 characters.'; return; }
+    { const bad = passwordProblem(f.get('password'), { email: f.get('email'), username }); if (bad) { err.textContent = bad; return; } }
     if (f.get('password') !== f.get('password2')) { err.textContent = 'Passwords don\'t match.'; pw2.focus(); return; }
     if (!dob || ageOf(dob) < (settings.minAge || 18)) { err.textContent = `You must be ${settings.minAge || 18} or older to join.`; return; }
     if (!f.get('agree')) { err.textContent = 'Please confirm you are 18+ and agree to the terms.'; return; }
@@ -258,7 +258,7 @@ const STEPS = ['basics', 'roots', 'location', 'intent', 'interests', 'questions'
 
 function onboarding(stepIdx = 0) {
   document.body.classList.add('in-app');
-  const o = { ...me, languages: me.languages?.length ? me.languages : ['Krio', 'English'], interests: me.interests || [], prompts: me.prompts?.length ? me.prompts : [{ q: PROMPTS[0], a: '' }, { q: PROMPTS[1], a: '' }, { q: PROMPTS[3], a: '' }], photos: me.photos || [], prefs: fullPrefs(me) };
+  const o = { _dobLocked: !!me.dob, ...me, languages: me.languages?.length ? me.languages : ['Krio', 'English'], interests: me.interests || [], prompts: me.prompts?.length ? me.prompts : [{ q: PROMPTS[0], a: '' }, { q: PROMPTS[1], a: '' }, { q: PROMPTS[3], a: '' }], photos: me.photos || [], prefs: fullPrefs(me) };
   let i = stepIdx;
   const render = () => {
     $('#root').innerHTML = `<div class="onb"><div class="onb-top"><span class="logo"><span class="logo-mark"></span>Sierra Leone Connect</span><div class="onb-progress">${STEPS.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div></div><div class="onb-body" id="onb-body"></div><div class="onb-foot">${i > 0 ? '<button class="btn btn-ghost" id="onb-back">Back</button>' : ''}<button class="btn btn-primary" style="flex:1" id="onb-next">${i === STEPS.length - 1 ? 'Start matching 🎉' : 'Continue'}</button></div></div>`;
@@ -300,7 +300,8 @@ const STEP = {
       if (!o.prefs.seeking?.length && o.gender) o.prefs.seeking = [o.gender === 'man' ? 'woman' : 'man']; // sensible default from sign-up gender
       el.innerHTML = h`<h1>Let's start with you</h1><p class="sub">Members see your username${o.username ? h` (@${o.username})` : ''} — your name stays private.</p>
         <label class="field"><span>First name (private)</span><input class="input" id="f-name" maxlength="30" value="${o.name || ''}" autocomplete="given-name"></label>
-        <label class="field"><span>Date of birth</span><input class="input" type="date" id="f-dob" value="${o.dob || ''}"></label>
+        ${o._dobLocked ? h`<label class="field"><span>Date of birth</span><input class="input" type="date" id="f-dob" value="${o.dob}" disabled aria-describedby="f-dob-h"><small class="hint" id="f-dob-h">Set at sign-up and can't be changed. Contact support if it's wrong.</small></label>`
+          : h`<label class="field"><span>Date of birth</span><input class="input" type="date" id="f-dob" value="${o.dob || ''}"></label>`}
         <div class="field"><span>I am a</span><div class="chips" id="f-gender">${['woman', 'man'].map(g => h`<button type="button" class="chip" data-v="${g}" aria-pressed="${String(o.gender === g)}">${g === 'woman' ? 'Woman' : 'Man'}</button>`)}</div></div>
         <div class="field"><span>Show me</span><div class="chips" id="f-seek">${['woman', 'man'].map(g => h`<button type="button" class="chip" data-v="${g}" aria-pressed="${String((o.prefs.seeking || []).includes(g))}">${g === 'woman' ? 'Women' : 'Men'}</button>`)}</div></div>
         <div class="row"><label class="field"><span>Job (optional)</span><input class="input" id="f-job" maxlength="50" value="${o.job || ''}"></label><label class="field"><span>Height cm (optional)</span><input class="input" id="f-h" type="number" min="120" max="230" value="${o.heightCm || ''}"></label></div>
@@ -680,15 +681,15 @@ function confirmSheet({ title, text, ok = 'Confirm', danger = true, typeWord = '
 // Change password (from Settings) or finish a password reset (after opening the e-mailed link).
 function passwordSheet(recovery = false) {
   const sh = openSheet(h`<form class="pad" id="pw-f" novalidate><h2 style="font-family:var(--display);margin:0 0 6px">${recovery ? 'Choose a new password' : 'Change password'}</h2>
-    <p style="color:var(--muted)">${recovery ? 'You opened a password-reset link. Set a new password to finish.' : 'Use at least 8 characters. You stay logged in on this device.'}</p>
-    <label class="field"><span>New password</span><input class="input" type="password" name="pw" autocomplete="new-password" minlength="8" required></label>
+    <p style="color:var(--muted)">${recovery ? 'You opened a password-reset link. Set a new password to finish.' : 'At least 10 characters, with letters and numbers. You stay logged in on this device; your other devices are signed out.'}</p>
+    <label class="field"><span>New password</span><input class="input" type="password" name="pw" autocomplete="new-password" minlength="10" maxlength="72" required></label>
     <label class="field"><span>Confirm new password</span><input class="input" type="password" name="pw2" autocomplete="new-password" required></label>
     <div class="err" id="pw-err" role="alert"></div>
     <button class="btn btn-primary btn-block">Save password</button></form>`);
   $('#pw-f', sh).onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target), err = $('#pw-err', sh), btn = e.target.querySelector('button');
-    if (String(f.get('pw')).length < 8) { err.textContent = 'Use at least 8 characters.'; return; }
+    { const bad = passwordProblem(f.get('pw'), { email: me?.email || session?.email || '', username: me?.username || '' }); if (bad) { err.textContent = bad; return; } }
     if (f.get('pw') !== f.get('pw2')) { err.textContent = 'The passwords don\'t match.'; return; }
     btn.disabled = true;
     try { await api.updatePassword(f.get('pw')); S.recovery = false; closeSheet(); toast('Password updated ✓'); }
@@ -1050,6 +1051,7 @@ async function renderMe() {
       <button class="list-btn" id="me-data"><span>Download my data<br><small>A copy of everything we hold about you</small></span><span>›</span></button>
       <button class="list-btn" id="me-help"><span>Help & support<br><small>Contact the Sierra Leone Connect team</small></span><span>›</span></button>
       <button class="list-btn" id="me-out">Log out</button>
+      <button class="list-btn" id="me-outall"><span>Log out of all devices<br><small>Use this if you think someone else has your password.</small></span><span>›</span></button>
       <button class="list-btn" id="me-del" style="color:#FF8A8A">Delete account</button></section>
     <p class="fine" style="padding-bottom:20px"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="child-safety.html">Child safety</a> · <a href="cookies.html">Cookies</a> · <a href="licenses.html">Licences</a> · Sierra Leone Connect v${CONFIG.VERSION}</p>`;
   $('#me-prev').onclick = () => bindVoice(openSheet(profileBody({ ...me, name: me.username || me.name }, { mine: true })));
@@ -1063,6 +1065,11 @@ async function renderMe() {
     catch (x) { e.target.checked = !on; toast(x.message, 'error'); } // the switch shows what's actually saved
   };
   $('#me-out').onclick = () => logout();
+  $('#me-outall').onclick = async () => {
+    if (!await confirmSheet({ title: 'Log out of all devices?', text: 'Every phone and browser signed in to your account will be logged out, including this one. Change your password afterwards if you think someone else has it.', ok: 'Log out everywhere', danger: false })) return;
+    try { await api.signOutEverywhere(); } catch (e) { return toast(e.message, 'error'); }
+    await logout('You were logged out of all devices.');
+  };
   $('#me-pw').onclick = () => passwordSheet(false);
   $('#me-help').onclick = helpSheet;
   $('#me-data').onclick = downloadMyData;
@@ -1082,7 +1089,7 @@ async function renderMe() {
 }
 
 function editSheet(step) {
-  const o = JSON.parse(JSON.stringify(me));
+  const o = JSON.parse(JSON.stringify(me)); o._dobLocked = !!me.dob;
   o.prompts = o.prompts?.length ? o.prompts : [{ q: PROMPTS[0], a: '' }, { q: PROMPTS[1], a: '' }, { q: PROMPTS[3], a: '' }];
   while (o.prompts.length < 3) o.prompts.push({ q: PROMPTS.find(q => !o.prompts.some(p => p.q === q)), a: '' });
   o.languages ||= []; o.interests ||= []; o.photos ||= []; o.prefs = fullPrefs(o);

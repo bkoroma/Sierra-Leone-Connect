@@ -90,11 +90,11 @@ await t('session loss fires once (auth), then again after sign-in', `
 
 // Auth
 await t('signUp sends trimmed email, redirect and profile metadata', `
-  await api.signUp({ email: ' n@x.io ', password: 'pw123456', dob: '1990-01-01', gender: 'woman', firstName: 'A', lastName: 'K', username: 'ak', country: 'Sierra Leone', city: '', lat: 0, lng: undefined, termsVersion: 'v', sensitiveConsent: 1 });
+  await api.signUp({ email: ' n@x.io ', password: 'Kenema2026rain', dob: '1990-01-01', gender: 'woman', firstName: 'A', lastName: 'K', username: 'ak', country: 'Sierra Leone', city: '', lat: 0, lng: undefined, termsVersion: 'v', sensitiveConsent: 1 });
   const a = F.log.find(x => x[0] === 'auth.signUp')[1]; assert(a.email === 'n@x.io'); assert(a.options.emailRedirectTo === location.origin + location.pathname);
   const d = a.options.data; assert(d.city === null && d.lat === 0 && d.lng === null && d.sensitive_consent === true && d.terms_version === 'v' && d.username === 'ak', JSON.stringify(d));`);
-await t('signUp with an existing email is reported', `F.h['auth.signUp'] = () => ({ data: { user: { id: 'x', identities: [] } }, error: null }); await rejects(api.signUp({ email: 'a', password: 'b' }), /already exists/, 'user_exists');`);
-await t('signUp without terms sends null terms_version', `await api.signUp({ email: 'a', password: 'b' }); assert(F.log[0][1].options.data.terms_version === null && F.log[0][1].options.data.sensitive_consent === false);`);
+await t('signUp with an existing email is reported', `F.h['auth.signUp'] = () => ({ data: { user: { id: 'x', identities: [] } }, error: null }); await rejects(api.signUp({ email: 'a', password: 'Kenema2026rain' }), /already exists/, 'user_exists');`);
+await t('signUp without terms sends null terms_version', `await api.signUp({ email: 'a', password: 'Kenema2026rain' }); assert(F.log[0][1].options.data.terms_version === null && F.log[0][1].options.data.sensitive_consent === false);`);
 for (const [msg, code] of [['Email not confirmed', 'email_not_confirmed'], ['Invalid login credentials', 'invalid_credentials'], ['User already registered', 'user_exists'], ['email rate limit exceeded', 'rate_limited'], ['Database error saving new user', 'signup_rejected'], ['New password should be different from the old password.', 'same_password'], ['Something odd', 'weird']]) {
   await t(`auth error "${msg}" → ${code}`, `F.h['auth.signIn'] = () => ({ data: {}, error: { message: ${JSON.stringify(msg)}, code: 'weird' } }); const e = await rejects(api.signIn({ email: 'a', password: 'b' }), null, ${JSON.stringify(code)}); assert(${code === 'weird' ? 'e.message === "Something odd"' : 'e.message !== ' + JSON.stringify(msg)});`);
 }
@@ -103,9 +103,9 @@ await t('signOut', `await api.signOut(); assert(F.log[0][0] === 'auth.signOut');
 await t('password recovery event → handler (now and when registered later)', `
   let n = 0; F.authCbs.forEach(cb => cb('SIGNED_IN')); api.onRecovery(() => n++); assert(n === 0);
   F.authCbs.forEach(cb => cb('PASSWORD_RECOVERY')); assert(n === 1); api.onRecovery(() => n++); assert(n === 2);
-  await api.updatePassword('longenough'); api.onRecovery(() => n++); assert(n === 2, 'recovery cleared after update');`);
-await t('updatePassword rejects short passwords before calling the server', `await rejects(api.updatePassword('short'), /at least 8/); assert(!F.log.length);`);
-await t('updatePassword surfaces auth errors', `F.h['auth.updateUser'] = () => ({ error: { message: 'New password should be different from the old password.' } }); await rejects(api.updatePassword('longenough'), /haven't used/, 'same_password');`);
+  await api.updatePassword('longenough1'); api.onRecovery(() => n++); assert(n === 2, 'recovery cleared after update');`);
+await t('updatePassword rejects short passwords before calling the server', `await rejects(api.updatePassword('short'), /at least 10/); assert(!F.log.length);`);
+await t('updatePassword surfaces auth errors', `F.h['auth.updateUser'] = () => ({ error: { message: 'New password should be different from the old password.' } }); await rejects(api.updatePassword('longenough1'), /haven't used/, 'same_password');`);
 await t('resendConfirmation', `const r = await api.resendConfirmation(' a@b.c '); const a = F.log[0][1]; assert(a.type === 'signup' && a.email === 'a@b.c' && r.ok);`);
 await t('resetPassword trims the email', `const r = await api.resetPassword(' a@b.c '); assert(F.log[0][1].e === 'a@b.c' && r.ok);`);
 await t('resetPassword error', `F.h['auth.reset'] = () => ({ error: { message: 'For security purposes, you can only request this after 30 seconds.' } }); await rejects(api.resetPassword('a'), /wait a minute/, 'rate_limited');`);
@@ -146,7 +146,7 @@ await t('uploadVoice: profile intro is public; mp4 → m4a, ogg → ogg', `const
 await t('uploadVoice: untyped blob defaults to webm', `F.log = []; await api.uploadVoice('data:;base64,AAAA', 'm'); const up = F.log.find(x => x[0] === 'storage.upload')[1]; assert(up.type === 'audio/webm' && /\\.webm$/.test(up.p), JSON.stringify(up));`);
 await t('uploadVoice: too long / signed out / storage error', `
   const big = 'data:audio/webm;base64,' + btoa('x'.repeat(2 * 1024 * 1024 + 3)); await rejects(api.uploadVoice(big, 'm'), /too long/);
-  F.h['storage.upload'] = () => ({ error: { message: 'new row violates row-level security policy' } }); await rejects(api.uploadVoice('data:audio/webm;base64,AAAA', 'm'), /row-level/);
+  F.h['storage.upload'] = () => ({ error: { message: 'new row violates row-level security policy' } }); await rejects(api.uploadVoice('data:audio/webm;base64,AAAA', 'm'), /upload limit/);
   F.h['auth.getUser'] = () => ({ data: { user: null } }); await rejects(api.uploadVoice('data:audio/webm;base64,AAAA', 'm'), /log in again/);`);
 await t('mediaUrl: direct URLs pass through; voice paths are signed once and cached', `
   for (const u of ['https://a/b', 'data:x', 'blob:y']) assert(await api.mediaUrl(u) === u);
@@ -232,6 +232,30 @@ await t('sendReset / resendConfirm email the member and log it', `
   await api.admin.sendReset('u', 'a@b.c'); await api.admin.resendConfirm('u', 'a@b.c');
   const n = F.log.filter(x => x[0] === 'rpc.admin_note').map(x => x[1].p_kind); assert(n.join() === 'send_reset,resend_confirm' && F.log.some(x => x[0] === 'auth.reset') && F.log.some(x => x[0] === 'auth.resend'));
   F.h['auth.reset'] = () => ({ error: { message: 'Email rate limit exceeded' } }); await rejects(api.admin.sendReset('u', 'a'), /wait a minute/); assert(F.log.filter(x => x[0] === 'rpc.admin_note').length === 2, 'not logged when it failed');`);
+
+// Security
+await t('password policy is enforced before anything is sent', `
+  for (const [pw, re] of [['short1', /at least 10/], ['abcdefghijkl', /letters and numbers/], ['Password123', /too common/], ['1234567890', /letters and numbers/], ['salone20262026', /too common/], ['x'.repeat(73) + '1', /at most 72/]])
+    await rejects(api.updatePassword(pw), re);
+  await rejects(api.signUp({ email: 'kadi.sesay@x.io', password: 'kadi.sesay2026', username: 'ks' }), /email or username/);
+  await rejects(api.signUp({ email: 'a@x.io', password: 'mariama_k99xyz', username: 'mariama_k' }), /email or username/);
+  assert(!F.log.length, 'something was sent');`);
+await t('changing the password signs out every other session', `await api.updatePassword('Kenema2026rain');
+  const so = F.log.filter(x => x[0] === 'auth.signOut'); assert(so.length === 1 && so[0][1].scope === 'others', JSON.stringify(so));`);
+await t('"log out of all devices" ends every session', `await api.signOutEverywhere(); assert(F.log.find(x => x[0] === 'auth.signOut')[1].scope === 'global');
+  F.h['auth.signOut'] = () => ({ error: { message: 'Failed to fetch' } }); await rejects(api.signOutEverywhere(), /No internet/);`);
+await t('replaced and removed photos are erased from storage (own folder only)', `
+  const U = n => 'https://proj.supabase.co/storage/v1/object/public/photos/u1/' + n;
+  F.h['rpc.get_me'] = () => ({ data: { id: 'u1', photos: [U('a.jpg'), U('b.jpg')], voice: U('v.webm') } }); await api.me(); assert(!F.removed.length, 'first load must not delete');
+  F.h['rpc.save_profile'] = () => ({ data: { id: 'u1', photos: [U('b.jpg'), U('c.jpg'), 'https://proj.supabase.co/storage/v1/object/public/photos/u2/x.jpg'], voice: null } });
+  await api.saveProfile({ photos: [] });
+  assert(F.removed.length === 1 && F.removed[0][0] === 'photos' && F.removed[0].slice(1).sort().join() === 'u1/a.jpg,u1/v.webm', JSON.stringify(F.removed));
+  F.removed.length = 0; F.h['rpc.save_profile'] = () => ({ data: { id: 'u1', photos: [U('c.jpg')], voice: null } }); F.h['storage.remove'] = () => new Error('net');
+  await api.saveProfile({ photos: [] }); // a storage hiccup never breaks saving
+  F.h['rpc.save_profile'] = () => ({ data: { id: 'u1', photos: [], voice: null } }); delete F.h['storage.remove']; F.removed.length = 0; await api.signOut(); await api.saveProfile({});
+  assert(!F.removed.length, 'after sign-out the next account must not inherit the old list');`);
+await t('upload refused by the storage quota gets a clear message', `F.h['storage.upload'] = () => ({ error: { message: 'new row violates row-level security policy' } }); await rejects(api.uploadPhoto('${JPEG}'), /upload limit/);
+  await rejects(api.uploadVoice('data:audio/webm;base64,AAAA', 'm1'), /upload limit/);`);
 
 // Inside the Android app, email links point at the public website instead of https://localhost.
 await t('native app: email links go to the public website', `

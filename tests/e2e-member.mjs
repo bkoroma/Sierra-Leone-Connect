@@ -24,7 +24,7 @@ await page.goto(B); await page.evaluate(() => localStorage.clear()); await page.
 await step('signup', async () => {
   await page.click('#tab-signup');
   await page.check('#form-signup [name=gender][value=man]', { force: true }); await page.fill('#form-signup [name=firstName]', 'JB'); await page.fill('#form-signup [name=lastName]', 'Koroma'); await page.fill('#form-signup [name=username]', 'jb_test'); await page.selectOption('#su-country', 'United States');
-  await page.fill('#form-signup [name=email]', 'jb@test.com'); await page.fill('#form-signup [name=password]', 'Password123'); await page.fill('#form-signup [name=password2]', 'Password123');
+  await page.fill('#form-signup [name=email]', 'jb@test.com'); await page.fill('#form-signup [name=password]', 'Kenema2026rain'); await page.fill('#form-signup [name=password2]', 'Kenema2026rain');
   await page.fill('#form-signup [name=dob]', '1995-05-05'); await page.click('#form-signup .toggle'); await page.click('#form-signup label:has([name=sensitive]) .toggle'); await page.click('#form-signup [type=submit]');
   await page.waitForSelector('.onb');
 });
@@ -160,7 +160,7 @@ await step('dealbreaker removes smokers from deck', async () => {
 await step('me page', async () => { await page.click('.nav a[data-r=me]'); await page.waitForSelector('.me-head'); await sleep(300); await shot('14-me'); });
 await step('relogin keeps answers', async () => {
   await page.click('#me-out'); await page.waitForSelector('#landing:not(.hidden)');
-  await page.fill('#form-login [name=email]', 'jb@test.com'); await page.fill('#form-login [name=password]', 'Password123'); await page.click('#form-login [type=submit]');
+  await page.fill('#form-login [name=email]', 'jb@test.com'); await page.fill('#form-login [name=password]', 'Kenema2026rain'); await page.click('#form-login [type=submit]');
   await page.waitForSelector('.nav'); await page.click('.nav a[data-r=me]'); await page.waitForSelector('.card-sec:has-text("Stand out") [data-edit=questions]');
   const t = await page.textContent('.card-sec:has-text("Stand out") [data-edit=questions]'); if (!/8 of/.test(t)) throw new Error(t);
 });

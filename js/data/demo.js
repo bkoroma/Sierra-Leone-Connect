@@ -3,7 +3,7 @@
 import { seedProfiles, avatarSVG } from './seed.js';
 import { DEFAULT_SETTINGS, BOT_REPLIES, REPORT_REASONS, qById, THIS_OR_THAT } from '../constants.js';
 import { USERNAME_RE, isReservedUsername } from '../geo.js';
-import { uid, sha256, todayKey, scamCheck, ageOf } from '../util.js';
+import { uid, sha256, todayKey, scamCheck, ageOf, passwordProblem } from '../util.js';
 import { completeness, eligible, qMatch, PASS_RESURFACE_DAYS } from '../match.js';
 
 const KEY = 'slc_db_v2', SESS = 'slc_session_v1';
@@ -96,7 +96,14 @@ const publicProfile = (p, meId = session()?.uid) => {
   const { verificationSelfie, likesNewUsers, bot, staff, answers, qotdDay, lastName, notice, noticeAt, termsVersion, termsAcceptedAt, sensitiveConsentAt, verificationRequestedAt, verificationStatus, paused, onboarded, ...rest } = p;
   const me = meId && db.profiles[meId];
   // Members only ever see each other's username — first and last name stay private.
-  return { ...rest, name: p.username || p.name, q: me?.answers && answers ? qMatch(me.answers, answers) : null };
+  // Same privacy as the server (_pub): an age instead of the birthday, a ~5 km grid instead of the location,
+  // and activity to the nearest 5 minutes. Staff consoles see the real date of birth.
+  const staffView = me && ['admin', 'superadmin'].includes(db.users[meId]?.role);
+  const coarse = x => x == null ? x : Math.round(x * 20) / 20;
+  const ageDate = d => { const a = ageOf(d); if (a == null) return d; const t = new Date(); t.setFullYear(t.getFullYear() - a); t.setDate(t.getDate() - 2); return t.toISOString().slice(0, 10); };
+  const last = p.lastActive ? new Date(Math.floor(new Date(p.lastActive).getTime() / 3e5) * 3e5).toISOString() : p.lastActive;
+  return { ...rest, name: p.username || p.name, dob: staffView ? p.dob : ageDate(p.dob), lat: coarse(p.lat), lng: coarse(p.lng), lastActive: last,
+    q: me?.answers && answers ? qMatch(me.answers, answers) : null };
 };
 const DAY = 864e5, EXPIRY = 7 * DAY;
 const passExpired = s => s.kind === 'pass' && Date.now() - new Date(s.at) > PASS_RESURFACE_DAYS * DAY;
@@ -148,7 +155,7 @@ export const demo = {
     if (db.settings.signupsOpen === false) throw new Error('New sign-ups are paused right now. Please try again later.');
     if (!dob || ageOf(dob) < db.settings.minAge) throw new Error(`You must be ${db.settings.minAge}+ to use Sierra Leone Connect.`);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email.');
-    if (String(password).length < 8) throw new Error('Password must be at least 8 characters.');
+    { const bad = passwordProblem(password, { email, username }); if (bad) throw new Error(bad); }
     if (Object.values(db.users).some(u => u.email === email)) throw new Error('An account with this email already exists.');
     if ((db.bannedEmails || []).includes(await sha256(email))) throw new Error('This email address can\'t be used to create an account.');
     const id = uid(), salt = uid();
@@ -173,11 +180,12 @@ export const demo = {
     return { id: u.id, email: u.email, role: u.role };
   },
   async signOut() { localStorage.removeItem(SESS); },
+  async signOutEverywhere() { localStorage.removeItem(SESS); }, // demo has one session per browser
   async resetPassword(email) { return { ok: true, note: 'Demo mode: password reset emails are sent once Supabase is connected.' }; },
   async resendConfirmation(email) { return { ok: true, note: 'Demo mode: confirmation emails are sent once Supabase is connected.' }; },
   async updatePassword(password) {
     const u = requireUser();
-    if (String(password).length < 8) throw new Error('Password must be at least 8 characters.');
+    { const bad = passwordProblem(password); if (bad) throw new Error(bad); }
     if (u.pw) { u.salt = uid(); u.pw = await sha256(u.salt + password); save(); }
     return { ok: true };
   },
@@ -208,6 +216,11 @@ export const demo = {
     const u = requireUser();
     const allowed = ['name', 'dob', 'gender', 'intent', 'city', 'country', 'lat', 'lng', 'homeDistrict', 'heritage', 'faith', 'languages', 'interests', 'prompts', 'photos', 'bio', 'job', 'education', 'heightCm', 'prefs', 'paused', 'onboarded', 'voice'];
     const p = db.profiles[u.id];
+    // Same rules as the server (save_profile): date of birth is set once, fields must be valid.
+    if ('dob' in patch && p.dob && patch.dob !== p.dob) throw new Error('Your date of birth can\'t be changed. Contact support if it\'s wrong.');
+    if ('gender' in patch && patch.gender != null && !['woman', 'man'].includes(patch.gender)) throw new Error('Choose a gender.');
+    if ('heightCm' in patch && patch.heightCm != null && patch.heightCm !== '' && !(+patch.heightCm >= 120 && +patch.heightCm <= 230)) throw new Error('Height must be between 120 and 230 cm.');
+    if (patch.prefs && patch.prefs.maxKm != null) patch = { ...patch, prefs: { ...patch.prefs, maxKm: Math.max(5, +patch.prefs.maxKm || 100) } };
     for (const k of allowed) if (k in patch) p[k] = patch[k];
     if (p.dob && ageOf(p.dob) < db.settings.minAge) throw new Error(`You must be ${db.settings.minAge}+ to use Sierra Leone Connect.`);
     if (p.photos?.length > 6) p.photos = p.photos.slice(0, 6);
@@ -585,6 +598,7 @@ export const demo = {
       const clean = { ...db.settings };
       for (const k of Object.keys(DEFAULT_SETTINGS)) if (k in s) clean[k] = typeof DEFAULT_SETTINGS[k] === 'number' ? Math.max(0, Math.min(1000, Number(s[k]) || 0)) : typeof DEFAULT_SETTINGS[k] === 'boolean' ? !!s[k] : String(s[k]).slice(0, 280);
       if (clean.minAge < 18) clean.minAge = 18;
+      clean.requireAdminMfa = true; // not optional (same as the server)
       for (const [k, max] of [['operatorName', 120], ['operatorAddress', 300], ['operatorCountry', 60]]) {
         const v = String(s[k] ?? db.settings[k] ?? '').trim();
         if (/[<>]/.test(v)) throw new Error('Business details can\'t contain < or >.');
@@ -616,7 +630,7 @@ export const demo = {
       const openR = db.reports.filter(r => r.status === 'open'), pend = profs.filter(p => p.verificationStatus === 'pending'), flags = db.messages.filter(m => m.flagged?.length && !m.cleared);
       const bytes = (() => { try { return new Blob([localStorage.getItem('slc_db_v2') || '']).size; } catch { return 0; } })();
       return {
-        schema: 17, now: new Date().toISOString(),
+        schema: 18, now: new Date().toISOString(),
         consent: { missing: members.filter(p => !p.bot && (!p.termsAcceptedAt || !p.sensitiveConsentAt)).length, bannedEmailHashes: (db.bannedEmails || []).length }, dbSize: bytes, settings: { ...db.settings }, demo: true,
         tables: { profiles: profs.length, swipes: db.swipes.length, matches: db.matches.length, messages: db.messages.length, answers: members.reduce((n, p) => n + Object.keys(p.answers || {}).length, 0), reports: db.reports.length, blocks: db.blocks.length, audit_log: db.audit.length, client_errors: errs.length },
         storage: [{ bucket: 'photos (in browser)', files: members.reduce((n, p) => n + (p.photos || []).length, 0), bytes }],

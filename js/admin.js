@@ -6,7 +6,7 @@ import { flagOf, intentById, DEFAULT_SETTINGS } from './constants.js';
 import { CONFIG } from './config.js';
 import { installErrorReporting } from './errors.js';
 
-const EXPECTED_SCHEMA = 17; // bump with every database migration the console depends on
+const EXPECTED_SCHEMA = 18; // bump with every database migration the console depends on
 
 const CONSOLE = document.body.dataset.console; // 'admin' | 'superadmin'
 const bg = u => `background-image:url("${safeImg(u).replace(/["'()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}")`;
@@ -42,11 +42,37 @@ async function boot() {
   session = await api.session();
   if (!session) return loginView();
   if (!allowed()) return deniedView();
-  if (api.mfa && (await api.settings()).requireAdminMfa) {
+  // Staff two-factor is always required (the database refuses staff calls without it, whatever the settings say).
+  if (api.mfa) {
     const st = await api.mfa.status();
     if (st.aal !== 'aal2') return mfaView(st);
   }
   shell();
+}
+
+// Staff sessions end after 30 minutes without activity, so an unattended console can't be used by someone else.
+// A warning shows one minute before.
+const IDLE_MS = 30 * 60e3, WARN_MS = 60e3;
+let idleTimer = null, idleLast = Date.now(), idleWarned = false;
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => {
+  idleLast = Date.now(); if (idleWarned) { idleWarned = false; document.getElementById('idle-warn')?.remove(); }
+}, { passive: true });
+function idleLock() {
+  if (idleTimer) return; // one watcher however the console was entered (start-up, login, two-factor)
+  idleLast = Date.now(); idleWarned = false;
+  idleTimer = setInterval(async () => {
+    const left = IDLE_MS - (Date.now() - idleLast);
+    if (left <= 0) {
+      clearInterval(idleTimer); idleTimer = null; document.getElementById('idle-warn')?.remove();
+      try { await api.signOut(); } catch { /* signed out locally anyway */ }
+      session = null; loginView('You were signed out after 30 minutes without activity.');
+    } else if (left <= WARN_MS && !idleWarned) {
+      idleWarned = true;
+      const d = document.createElement('div'); d.id = 'idle-warn'; d.className = 'toast show'; d.setAttribute('role', 'alert');
+      d.textContent = 'You\'ll be signed out in a minute for inactivity. Move the mouse or press a key to stay.';
+      document.body.append(d);
+    }
+  }, 5e3);
 }
 
 const allowed = () => session.status === 'active' && (CONSOLE === 'superadmin' ? session.role === 'superadmin' : ['admin', 'superadmin'].includes(session.role));
@@ -176,6 +202,7 @@ const run = async (fn, after) => { try { if (await fn() !== false) await after?.
 
 let stats = {};
 async function shell() {
+  idleLock();
   const tabs = TABS.filter(t => !t.super || superHere());
   $('#root').innerHTML = h`<div class="cons"><aside class="side" aria-label="Console navigation">
       <span class="logo"><span class="logo-mark"></span>${CONSOLE === 'superadmin' ? 'SuperAdmin' : 'Admin'}</span>
@@ -327,7 +354,7 @@ function healthChecks(hd, ms) {
   add(s.safetyEmail || s.supportEmail ? 'ok' : 'warn', 'Child-safety contact', s.safetyEmail || s.supportEmail || 'Not set — required by Google Play for dating apps.', { tab: 'settings', label: 'Open settings' });
   add(s.operatorName && s.operatorAddress ? 'ok' : 'warn', 'Business details on legal pages', s.operatorName && s.operatorAddress ? `${s.operatorName} · ${s.operatorAddress}` : 'Add the legal name and address of whoever runs the app. Privacy laws and Google Play require it.', { tab: 'settings', label: 'Open settings' });
   if (hd.consent) add(hd.consent.missing ? 'warn' : 'ok', 'Member consent records', hd.consent.missing ? `${hd.consent.missing} member(s) haven't accepted the current terms yet — they're asked the next time they open the app.` : 'Every member has accepted the current terms and the sensitive-data consent.');
-  add(s.requireAdminMfa ? 'ok' : 'bad', 'Staff 2FA required', s.requireAdminMfa ? 'Consoles and staff data need an authenticator code.' : 'Turned off — anyone with a staff password can read member data.', { tab: 'settings', label: 'Open settings' });
+  add('ok', 'Staff 2FA required', 'Always on: consoles and staff data need an authenticator code, and it can\'t be switched off.');
   if (!hd.demo) add(st.without2fa?.length ? 'warn' : 'ok', 'Staff 2FA set up', st.without2fa?.length ? `Not enrolled yet: ${st.without2fa.join(', ')}. They're asked the next time they open a console.` : 'Every staff account has an authenticator.');
   add(st.superadmins >= 2 ? 'ok' : 'warn', 'Backup SuperAdmin', st.superadmins >= 2 ? `${st.superadmins} SuperAdmins.` : 'Only one SuperAdmin. If that account is lost nobody can manage the app — promote a trusted second person.', { tab: 'staff', label: 'Staff & roles' });
   add(s.maintenance ? 'bad' : 'ok', 'App open to members', s.maintenance ? 'Maintenance mode is ON — members are locked out.' : 'Maintenance mode is off.', s.maintenance ? { tab: 'settings', label: 'Open settings' } : null);
@@ -526,7 +553,7 @@ ${x.ua || ''}</pre></details></td><td><b>${x.count}</b></td></tr>`)}</tbody></ta
     const tog = (k, label, hint) => h`<label class="switch-row"><span>${label}<small>${hint}</small></span><span class="toggle"><input type="checkbox" data-k="${k}" ${s[k] ? 'checked' : ''}><span></span></span></label>`;
     m.innerHTML = h`<h1>App settings</h1><p class="sub">Changes apply to everyone immediately and are recorded in the audit log.</p>
       <div class="panel"><h2>Discovery limits</h2><div class="set-grid">${num('dailyLikes', 'Daily likes per member', 'Keeps likes meaningful and reduces spam.')}${num('dailySuperLikes', 'Daily Oya! super likes', 'Super likes jump the queue.', 0, 100)}${num('minAge', 'Minimum age', 'Never below 18.', 18, 99)}</div></div>
-      <div class="panel"><h2>Access</h2>${tog('signupsOpen', 'New sign-ups open', 'Turn off to pause new registrations (existing members can still log in).')}${tog('maintenance', 'Maintenance mode', 'Members see a "be right back" screen. Staff can still sign in.')}${tog('requireAdminMfa', 'Require 2FA for staff', 'Authenticator app required for consoles and staff data (live mode). Strongly recommended.')}</div>
+      <div class="panel"><h2>Access</h2>${tog('signupsOpen', 'New sign-ups open', 'Turn off to pause new registrations (existing members can still log in).')}${tog('maintenance', 'Maintenance mode', 'Members see a "be right back" screen. Staff can still sign in.')}</div>
       <div class="panel"><h2>Safety & features</h2>${tog('scamShield', 'Scam Shield', 'Flag money requests, payment apps and off-platform contact in chat.')}${tog('undoEnabled', 'Undo last swipe', 'Let members bring back their last swipe.')}</div>
       <div class="panel"><h2>Contact details</h2><p class="sub" style="margin-top:-6px">Shown in Help & support and on the policy pages. Google Play requires a support e-mail you actually read.</p><div class="set-grid">
         <label class="field"><span>Support e-mail</span><input class="input" type="email" data-k="supportEmail" value="${s.supportEmail || ''}" placeholder="${CONFIG.SUPPORT_EMAIL}" autocomplete="off"></label>
@@ -542,7 +569,6 @@ ${x.ua || ''}</pre></details></td><td><b>${x.count}</b></td></tr>`)}</tbody></ta
       const out = {};
       $$('[data-k]', m).forEach(i => out[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value);
       if (out.minAge < 18) return toast('Minimum age can\'t be below 18.', 'error'), false;
-      if (!out.requireAdminMfa && s.requireAdminMfa && !await ask({ title: 'Turn off staff 2FA?', text: 'Anyone who gets a staff password could then read member data. Only do this temporarily.', ok: 'Turn off 2FA', danger: true })) return false;
       if (out.maintenance && !s.maintenance && !await ask({ title: 'Turn on maintenance mode?', text: 'Every member is locked out until you turn it off.', ok: 'Turn on', danger: true })) return false;
       await api.admin.saveSettings(out); toast('Settings saved');
     }, reload);

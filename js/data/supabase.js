@@ -1,6 +1,6 @@
 // Live backend: Supabase Auth + Postgres RPCs (see supabase/schema.sql) + Storage + Realtime.
 // Same interface as demo.js.
-import { uid } from '../util.js';
+import { uid, passwordProblem } from '../util.js';
 
 const SDK = '../vendor/supabase-2.49.4.js'; // supabase-js 2.49.4, bundled locally (works offline-first and inside the Android app)
 
@@ -64,8 +64,23 @@ export async function createSupabaseApi(cfg) {
     const id = await userId(); if (!id) throw new Error('Please log in again.');
     const path = `${id}/${uid()}.jpg`;
     const { error } = await sb.storage.from(bucket).upload(path, await toBlob(dataUrl), { contentType: 'image/jpeg', upsert: false });
-    if (error) throw new Error(error.message);
+    if (error) throw uploadErr(error);
     return path;
+  }
+  // Storage refuses uploads over the member's quota with a row-level-security error; say what it means.
+  function uploadErr(error) {
+    return new Error(/row-level security|violates/i.test(error.message || '') ? 'Upload refused. You may have reached the upload limit: remove some old photos or voice notes, or try again tomorrow.' : error.message);
+  }
+  // Files in the member's own photos folder that their profile points at. When a save drops one (a photo replaced or
+  // removed, a voice intro deleted), the file is erased too, so old pictures don't stay public on the storage server.
+  let ownMedia = null;
+  const mediaOf = p => new Set([...(p?.photos || []), p?.voice].map(u => storagePath(u, 'photos')).filter(Boolean));
+  async function trackMedia(p) {
+    const now = mediaOf(p), gone = ownMedia ? [...ownMedia].filter(x => !now.has(x)) : [];
+    ownMedia = now;
+    const mine = gone.filter(x => p?.id && x.startsWith(p.id + '/'));
+    if (mine.length) { try { await sb.storage.from('photos').remove(mine); } catch { /* best effort; the file stays until account deletion */ } }
+    return p;
   }
 
   // A password-reset link signs the person in with a recovery session. The app shows its own "new password" sheet.
@@ -80,6 +95,7 @@ export async function createSupabaseApi(cfg) {
     // Auth
     usernameAvailable: u => rpc('username_available', { p_username: u }),
     async signUp({ email, password, dob, gender, firstName, lastName, username, country, city, lat, lng, termsVersion, sensitiveConsent }) {
+      const bad = passwordProblem(password, { email, username }); if (bad) throw new Error(bad);
       const { data, error } = await sb.auth.signUp({ email: String(email).trim(), password, options: { emailRedirectTo: webHome(),
         // Read by the handle_new_user trigger, which validates and saves them to the profile.
         data: { first_name: firstName, last_name: lastName, username, dob, gender, country, city: city || null, lat: lat ?? null, lng: lng ?? null,
@@ -94,11 +110,16 @@ export async function createSupabaseApi(cfg) {
     },
     onSessionLost(cb) { onLost = cb; },
     async signIn({ email, password }) { const { data, error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password }); authErr(error); lostFired = false; return data.user; },
-    async signOut() { await sb.auth.signOut(); },
+    async signOut() { ownMedia = null; await sb.auth.signOut(); },
+    // Ends every session of this account (phones, other browsers), then this one.
+    async signOutEverywhere() { ownMedia = null; const { error } = await sb.auth.signOut({ scope: 'global' }); authErr(error); },
     onRecovery(cb) { onRecovery = cb; if (recovery) cb(); },
     async updatePassword(password) {
-      if (String(password).length < 8) throw new Error('Password must be at least 8 characters.');
-      const { error } = await sb.auth.updateUser({ password }); authErr(error); recovery = false; return { ok: true };
+      const bad = passwordProblem(password); if (bad) throw new Error(bad);
+      const { error } = await sb.auth.updateUser({ password }); authErr(error); recovery = false;
+      // A new password should lock out anyone who had the old one: end every other session.
+      try { await sb.auth.signOut({ scope: 'others' }); } catch { /* this device stays signed in either way */ }
+      return { ok: true };
     },
     async resendConfirmation(email) {
       const { error } = await sb.auth.resend({ type: 'signup', email: String(email).trim(), options: { emailRedirectTo: webHome() } });
@@ -125,11 +146,11 @@ export async function createSupabaseApi(cfg) {
     },
 
     // Profile
-    me: () => rpc('get_me'),
+    me: async () => trackMedia(await rpc('get_me')),
     acceptTerms: (version, sensitive = true) => rpc('accept_terms', { p_version: version, p_sensitive: sensitive }),
     exportData: () => rpc('export_my_data'),
     ackNotice: () => rpc('ack_notice'),
-    saveProfile: p => rpc('save_profile', { p }),
+    saveProfile: async p => trackMedia(await rpc('save_profile', { p })),
     async uploadPhoto(dataUrl) {
       if (/^https:\/\//.test(dataUrl)) return dataUrl;
       const path = await upload('photos', dataUrl);
@@ -141,7 +162,7 @@ export async function createSupabaseApi(cfg) {
       if (blob.size > 2 * 1024 * 1024) throw new Error('Recording is too long.');
       const bucket = matchId ? 'voice' : 'photos', path = `${matchId || id}/${uid()}.${extOf(type)}`;
       const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: type, upsert: false });
-      if (error) throw new Error(error.message);
+      if (error) throw uploadErr(error);
       return matchId ? path : sb.storage.from('photos').getPublicUrl(path).data.publicUrl;
     },
     async mediaUrl(src) {

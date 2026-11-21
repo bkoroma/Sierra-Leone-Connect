@@ -157,12 +157,11 @@ await step('staff: promote via dialog', async () => {
   await page.click(`[data-id="${target.id}"][data-role=user]`); await dialogOk(); await page.waitForTimeout(300);
   assert((await db()).users[target.id].role === 'user', 'not demoted');
 });
-await step('settings: pause sign-ups (shown on the app sign-up form), 2FA-off confirmation', async () => {
+await step('settings: pause sign-ups (shown on the app sign-up form), staff 2FA has no off switch', async () => {
   await page.click('[data-tab=settings]'); await page.waitForSelector('[data-k=signupsOpen]', { state: 'attached' });
   await page.click('label:has([data-k=signupsOpen]) .toggle'); await page.click('#save'); await page.waitForTimeout(300);
   assert((await db()).settings.signupsOpen === false, 'not saved');
-  await page.click('label:has([data-k=requireAdminMfa]) .toggle'); await page.click('#save'); await page.waitForSelector('.mdl'); await page.click('.mdl [data-x]'); await page.waitForTimeout(200);
-  assert((await db()).settings.requireAdminMfa === true, '2FA turned off without confirmation');
+  assert(!(await page.$('[data-k=requireAdminMfa]')), 'staff 2FA can still be switched off');
   const sess = await page.evaluate(() => { const s = localStorage.getItem('slc_session_v1'); localStorage.removeItem('slc_session_v1'); return s; });
   const p2 = await ctx.newPage(); await p2.goto(B); await p2.waitForSelector('#tab-signup');
   await p2.click('#tab-signup'); const t = await p2.textContent('#signup-err'); await p2.close();

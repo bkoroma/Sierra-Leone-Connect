@@ -17,8 +17,8 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/fonts.css?v=1.7.1">
-<link rel="stylesheet" href="css/app.css?v=1.7.1">
+<link rel="stylesheet" href="css/fonts.css?v=1.8.0">
+<link rel="stylesheet" href="css/app.css?v=1.8.0">
 </head>
 <body>
 <noscript><p style="padding:20px">Sierra Leone Connect needs JavaScript turned on.</p></noscript>
@@ -75,8 +75,8 @@
           <span class="at-input"><span aria-hidden="true">@</span><input class="input" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="aminata_k" required></span>
           <small class="hint" id="su-user-hint">3–20 letters, numbers, dots or underscores.</small></label>
         <label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" required></label>
-        <label class="field"><span>Password (8+ characters)</span><input class="input" type="password" name="password" autocomplete="new-password" minlength="8" required></label>
-        <label class="field"><span>Confirm password</span><input class="input" type="password" name="password2" autocomplete="new-password" minlength="8" required>
+        <label class="field"><span>Password (10+ characters, letters and numbers)</span><input class="input" type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+        <label class="field"><span>Confirm password</span><input class="input" type="password" name="password2" autocomplete="new-password" minlength="10" maxlength="72" required>
           <small class="hint" id="su-pw-hint"></small></label>
         <label class="field"><span>Date of birth</span><input class="input" type="date" name="dob" required></label>
         <div class="field"><label class="field" style="margin:0"><span>Country</span><select class="input" name="country" id="su-country" required><option value="">Choose your country…</option></select></label>
@@ -108,6 +108,6 @@
 <!-- Onboarding and main app mount here -->
 <div id="root"></div>
 
-<script type="module" src="js/app.js?v=1.7.1"></script>
+<script type="module" src="js/app.js?v=1.8.0"></script>
 </body>
 </html>

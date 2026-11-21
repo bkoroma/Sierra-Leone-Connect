@@ -39,7 +39,7 @@ await t('save_profile A/B/C', async () => {
   await as('b', `select public.save_profile($1::jsonb) r`, [prof('woman', 'man')]);
   await as('c', `select public.save_profile($1::jsonb) r`, [prof('woman', 'man', { country: 'Sierra Leone', city: 'Freetown', lat: 8.48, lng: -13.23 })]);
 });
-await expectErr('underage rejected', () => as('a', `select public.save_profile('{"dob":"2015-01-01"}'::jsonb)`), /18\+/);
+await expectErr('date of birth is locked once set', () => as('a', `select public.save_profile('{"dob":"2015-01-01"}'::jsonb)`), /can't be changed/);
 await expectErr('bad photo url rejected', () => as('a', `select public.save_profile('{"photos":["javascript:alert(1)"]}'::jsonb)`), /Invalid photo/);
 await expectErr('role not writable via save_profile', async () => { await as('a', `select public.save_profile('{"role":"superadmin"}'::jsonb)`); const r = await as('a', `select public.my_session() r`); if (r.r.role !== 'user') return; throw new Error('noop-ok'); }, /noop-ok/);
 await expectErr('direct table read blocked', () => as('a', `select * from public.profiles`), /permission denied/);

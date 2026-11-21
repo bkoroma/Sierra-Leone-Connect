@@ -99,8 +99,8 @@ await t('operator details saved; HTML rejected', async () => {
   const s = (await as('m2', `select public.get_settings() r`)).r; assert(s.operatorName === 'Koroma Digital LLC' && s.operatorCountry === 'United States', JSON.stringify(s));
   try { await as('sup', `select public.super_save_settings('{"operatorName":"<script>"}'::jsonb)`); throw new Error('allowed'); } catch (e) { assert(/can't contain/.test(e.message), e.message); }
 });
-await t('health reports schema 16 and missing consents', async () => {
-  const h = (await as('sup', `select public.super_health() r`)).r; assert(h.schema === 17 && h.consent.missing >= 1 && h.consent.bannedEmailHashes === 2, JSON.stringify(h.consent));
+await t('health reports schema 18 and missing consents', async () => {
+  const h = (await as('sup', `select public.super_health() r`)).r; assert(h.schema === 18 && h.consent.missing >= 1 && h.consent.bannedEmailHashes === 2, JSON.stringify(h.consent));
 });
 await t('anon still limited to 3 functions', async () => {
   const r = (await db.query(`select array_agg(p.proname order by p.proname) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')`)).rows[0].a;

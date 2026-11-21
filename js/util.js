@@ -45,7 +45,7 @@ export function haversineKm(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(x)));
 }
-export const fmtKm = km => km == null ? '' : km < 1 ? '<1 km' : km < 100 ? km + ' km' : km < 1000 ? Math.round(km / 10) * 10 + ' km' : (km / 1000).toFixed(1) + 'k km';
+export const fmtKm = km => km == null ? '' : km < 5 ? '<5 km' : km < 100 ? Math.round(km / 5) * 5 + ' km' : km < 1000 ? Math.round(km / 10) * 10 + ' km' : (km / 1000).toFixed(1) + 'k km';
 
 export async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -108,3 +108,20 @@ export const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* preference just isn't remembered */ } }
 };
+
+// Password rules, shared by sign-up, password change and reset. Supabase Auth should be set to the same minimum
+// (Authentication → Providers → Email → minimum length 10, "letters and digits").
+const COMMON_PW = ['password', 'qwerty', '123456', 'abc123', 'iloveyou', 'letmein', 'welcome', 'monkey', 'dragon', 'football',
+  'sierraleone', 'salone', 'freetown', 'admin', 'passw0rd', 'trustno1', 'sunshine', 'princess', 'baseball', 'jesus', 'blessed'];
+export function passwordProblem(pw, { email = '', username = '' } = {}) {
+  pw = String(pw || '');
+  if (pw.length < 10) return 'Use at least 10 characters.';
+  if (pw.length > 72) return 'Use at most 72 characters.';
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Use both letters and numbers.';
+  const low = pw.toLowerCase(), plain = low.replace(/[^a-z0-9]/g, '');
+  if (/^(.)\1+$/.test(pw) || '01234567890123456789'.includes(pw) || 'abcdefghijklmnopqrstuvwxyz'.includes(low)) return 'That password is too easy to guess.';
+  if (COMMON_PW.some(w => plain.replace(/\d+$/, '').replace(/^\d+/, '') === w || plain === w)) return 'That password is too common. Choose something less guessable.';
+  const local = String(email).toLowerCase().split('@')[0];
+  if ((local.length >= 4 && low.includes(local)) || (String(username).length >= 4 && low.includes(String(username).toLowerCase()))) return 'Don\'t use your email or username in your password.';
+  return null;
+}

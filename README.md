@@ -146,3 +146,30 @@ Every action is checked again on the server: role, active status, and 2FA (aal2)
   - Members could not clear a compatibility answer. The editor now has a **Clear my answer** button. The `remove_answer` function existed but no screen used it.
   - The password-reset email address is now trimmed. An empty verification queue no longer crashes the console.
 - **New tests:** `e2e-lines` (38 checks for paths no other test reached) and `e2e-live-client` (66 checks for the live data layer). Coverage tooling is in `tests/coverage/`.
+
+## Security hardening (v1.8)
+Full threat model and controls: `SECURITY.md`. The main attacker on a dating app is a malicious member using the API with their own sign-in, so every control is in the database.
+- **Privacy from other members:** age instead of date of birth; location on a ~5 km grid (blocks trilateration through "Near me", 5 km minimum radius); "last active" rounded to 5 minutes.
+- **Integrity:**
+  - The date of birth is locked after sign-up, and impossible dates are refused.
+  - Every profile field is validated on the server.
+  - Staff 2FA is always on: it's no longer a setting, and whether it's on is no longer public.
+  - The audit log is append-only.
+  - Selfie paths are locked to one image in the member's own folder.
+- **Accounts:**
+  - Passwords need 10+ characters with letters and numbers, can't be common and can't contain the e-mail or username.
+  - Changing the password signs out other devices.
+  - "Log out of all devices" in Settings.
+  - Staff consoles sign out after 30 minutes idle.
+- **Abuse limits:**
+  - Upload caps per member.
+  - Replaced photos are erased from storage.
+  - Capped signed-out error reports.
+  - Legacy `admin_users` removed.
+- **Web:**
+  - CSP pinned to this Supabase project, with `base-uri 'none'`, `frame-src 'none'` and `upgrade-insecure-requests`.
+  - HSTS preload (2 years), CORP, `Origin-Agent-Cluster`, a stricter Permissions-Policy.
+  - `/.well-known/security.txt`.
+- **Android:** HTTPS only, system certificate authorities only (no user-installed ones), approximate location only.
+- **Tests:** `sql-security` (43 attacks against the controls) and new checks in `e2e-lines` and `e2e-live-client`.
+- **Database:** migrations `slc_18_security`, `slc_18b_storage_quotas` and `slc_18c_drop_legacy` (schema 18).

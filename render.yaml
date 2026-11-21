@@ -9,7 +9,7 @@ services:
     headers:
       - path: /*
         name: Strict-Transport-Security
-        value: max-age=31536000; includeSubDomains
+        value: max-age=63072000; includeSubDomains; preload
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
@@ -21,13 +21,22 @@ services:
         value: strict-origin-when-cross-origin
       - path: /*
         name: Permissions-Policy
-        value: camera=(self), geolocation=(self), microphone=(self), payment=(), usb=()
+        value: camera=(self), geolocation=(self), microphone=(self), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), browsing-topics=(), interest-cohort=()
       - path: /*
         name: Cross-Origin-Opener-Policy
         value: same-origin
       - path: /*
+        name: Cross-Origin-Resource-Policy
+        value: same-origin
+      - path: /*
+        name: X-Permitted-Cross-Domain-Policies
+        value: none
+      - path: /*
+        name: Origin-Agent-Cluster
+        value: "?1"
+      - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://ftxakwsdbrohtniofqov.supabase.co; connect-src 'self' data: blob: https://ftxakwsdbrohtniofqov.supabase.co wss://ftxakwsdbrohtniofqov.supabase.co; media-src 'self' data: blob: https://ftxakwsdbrohtniofqov.supabase.co; manifest-src 'self'; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
       - path: /*.html
         name: Cache-Control
         value: no-cache

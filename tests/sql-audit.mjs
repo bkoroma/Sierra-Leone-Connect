@@ -119,10 +119,10 @@ await expectErr('my_media refuses the last SuperAdmin before any file is touched
 await expectErr('admin_user_media refuses SuperAdmin targets', async () => { await db.query(`update public.profiles set role = 'superadmin' where id = $1`, [ids.sup2]); await as('sup', `select public.admin_user_media($1)`, [ids.sup2]); }, /Remove the SuperAdmin role/);
 await expectErr('admin_user_media refuses self', () => as('sup', `select public.admin_user_media($1)`, [ids.sup]), /own account/);
 await t('admin_user_media lists a member’s files', async () => { const r = (await as('sup', `select public.admin_user_media($1) r`, [ids.m3])).r; assert(r.length === 4, JSON.stringify(r)); });
-await t('helpers are not callable by members; schema is 17', async () => {
+await t('helpers are not callable by members; schema is 18', async () => {
   const can = async f => (await db.query(`select has_function_privilege('authenticated', $1, 'execute') x`, [f])).rows[0].x;
   assert(!(await can('public._own_media(text,uuid,text)')) && !(await can('public._reserved_username(text)')), 'helper exposed');
-  assert((await db.query(`select public._schema_version() v`)).rows[0].v === 17, 'version');
+  assert((await db.query(`select public._schema_version() v`)).rows[0].v === 18, 'version');
 });
 console.log(`\n${ok} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);

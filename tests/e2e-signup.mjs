@@ -31,13 +31,13 @@ async function ctxWith(opts) {
   t('invalid username explained', /letters, numbers/.test(await p.textContent('#su-user-hint')));
   await p.fill('[name=username]', 'aminata_k'); await p.waitForTimeout(600);
   t('free username confirmed', /available/.test(await p.textContent('#su-user-hint')));
-  await p.fill('#form-signup [name=email]', 'aminata@test.com'); await p.fill('#form-signup [name=password]', 'Password123'); await p.fill('#form-signup [name=dob]', '1996-04-27');
+  await p.fill('#form-signup [name=email]', 'aminata@test.com'); await p.fill('#form-signup [name=password]', 'Kenema2026rain'); await p.fill('#form-signup [name=dob]', '1996-04-27');
   await p.fill('#form-signup [name=password2]', 'Password12');
   t('mismatch shown live', /don't match/.test(await p.textContent('#su-pw-hint')));
   await p.click('#form-signup .toggle'); await p.click('#form-signup [type=submit]'); await p.waitForTimeout(300);
   t('mismatch blocks sign-up', /don't match/.test(await p.textContent('#signup-err')) && !(await p.$('.onb')));
   await p.click('#form-signup .toggle');
-  await p.fill('#form-signup [name=password2]', 'Password123');
+  await p.fill('#form-signup [name=password2]', 'Kenema2026rain');
   t('match confirmed live', /match/.test(await p.textContent('#su-pw-hint')) && /✓/.test(await p.textContent('#su-pw-hint')));
   await p.screenshot({ path: OUT + '/signup_form.png', fullPage: false });
   await p.locator('#auth').screenshot({ path: OUT + '/signup_card.png' });
@@ -68,7 +68,7 @@ async function ctxWith(opts) {
   await p.selectOption('#su-country', 'Ghana');
   t('manual country change respected', (await p.inputValue('#su-country')) === 'Ghana' && /manually/.test(await p.textContent('#su-geo-hint')));
   await p.fill('#form-signup [name=firstName]', 'Kadi'); await p.fill('#form-signup [name=lastName]', 'Conteh'); await p.fill('#form-signup [name=username]', 'kadi_c');
-  await p.fill('#form-signup [name=email]', 'k@test.com'); await p.fill('#form-signup [name=password]', 'Password123'); await p.fill('#form-signup [name=password2]', 'Password123'); await p.fill('#form-signup [name=dob]', '1995-01-01');
+  await p.fill('#form-signup [name=email]', 'k@test.com'); await p.fill('#form-signup [name=password]', 'Kenema2026rain'); await p.fill('#form-signup [name=password2]', 'Kenema2026rain'); await p.fill('#form-signup [name=dob]', '1995-01-01');
   await p.click('#form-signup .toggle'); await p.click('#form-signup [type=submit]'); await p.waitForTimeout(400);
   t('gender required', /gender/i.test(await p.textContent('#signup-err')) && !(await p.$('.onb')), await p.textContent('#signup-err'));
   t('no page errors (timezone run)', !errs.length, errs.join(' | '));
@@ -78,10 +78,10 @@ async function ctxWith(opts) {
   const { p } = await ctxWith({ timezoneId: 'Europe/London' });
   const leak = await p.evaluate(async () => {
     const m = await import('/js/data/index.js'); const api = await m.getApi();
-    await api.signUp({ email: 'x@test.com', password: 'Password123', dob: '1990-01-01', gender: 'man', firstName: 'Musa', lastName: 'Sesay', username: 'musa_s', country: 'United Kingdom' });
+    await api.signUp({ email: 'x@test.com', password: 'Kenema2026rain', dob: '1990-01-01', gender: 'man', firstName: 'Musa', lastName: 'Sesay', username: 'musa_s', country: 'United Kingdom' });
     await api.saveProfile({ gender: 'man', intent: 'serious', city: 'London', prefs: { seeking: ['woman'], ageMin: 18, ageMax: 60 }, onboarded: true });
     await api.signOut();
-    await api.signUp({ email: 'y@test.com', password: 'Password123', dob: '1992-01-01', gender: 'woman', firstName: 'Isha', lastName: 'Bangura', username: 'isha_b', country: 'United Kingdom' });
+    await api.signUp({ email: 'y@test.com', password: 'Kenema2026rain', dob: '1992-01-01', gender: 'woman', firstName: 'Isha', lastName: 'Bangura', username: 'isha_b', country: 'United Kingdom' });
     await api.saveProfile({ gender: 'woman', intent: 'serious', city: 'London', prefs: { seeking: ['man'], ageMin: 18, ageMax: 60 }, onboarded: true });
     const d = await api.deck('worldwide'); const musa = d.candidates.find(c => c.username === 'musa_s');
     return { found: !!musa, name: musa && musa.name, json: JSON.stringify(d) };
