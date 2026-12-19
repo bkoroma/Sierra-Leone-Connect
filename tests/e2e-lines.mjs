@@ -19,7 +19,7 @@ const watch = (page, tag) => {
   page.on('dialog', d => { errors.push(`${tag} native dialog: ${d.message()}`); d.dismiss(); });
 };
 let cur;
-const step = async (n, fn) => { try { await fn(); pass++; console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '—', e.message.split('\n')[0]); await cur?.screenshot({ path: `${OUT}/FAIL-${n.replace(/\W+/g, '_')}.png` }).catch(() => {}); } };
+const step = async (n, fn) => { try { await fn(); pass++; console.log('✓', n); } catch (e) { fail++; console.log('✗', n, '—', e.message.split('\n').slice(0, 3).join(' | ')); await cur?.screenshot({ path: `${OUT}/FAIL-${n.replace(/\W+/g, '_')}.png` }).catch(() => {}); } };
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 
 // ═════════════ Member app, demo backend ═════════════

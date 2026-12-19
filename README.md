@@ -173,3 +173,20 @@ Full threat model and controls: `SECURITY.md`. The main attacker on a dating app
 - **Android:** HTTPS only, system certificate authorities only (no user-installed ones), approximate location only.
 - **Tests:** `sql-security` (43 attacks against the controls) and new checks in `e2e-lines` and `e2e-live-client`.
 - **Database:** migrations `slc_18_security`, `slc_18b_storage_quotas` and `slc_18c_drop_legacy` (schema 18).
+
+## Desktop web app (v1.9)
+From 1024px wide, the member app is a full desktop web app. Phones and tablets keep the mobile layout, and the page switches live when the window is resized.
+- **Sidebar navigation** with the logo, Likes/Chats badges, "Install the app" (when the browser offers it) and "Keyboard shortcuts".
+- **Discover:** the card and buttons on the left; the top person's whole profile (photos, prompts, compatibility, basics) on the right. You can like a photo or answer straight from the panel.
+- **Chats:** the conversation list beside the open chat. The list stays in place while you switch chats and shows your latest message.
+- **Likes:** a wide grid. **Profile:** a centred column. **Dialogs:** centred windows instead of bottom sheets. **Onboarding:** a centred card.
+- **Keyboard shortcuts** (`?` shows them all):
+  - `1`–`4` switch sections.
+  - Discover: `←` pass, `→` like, `↑` Oya!, `Z` undo, `Enter` full profile.
+  - Chats: `J`/`K` next or previous chat, `/` write, `Esc` back to the list.
+  - Shortcuts never fire while you're typing or a dialog is open.
+- **Installable on desktop:** the manifest has wide and phone screenshots, shortcuts (Discover, Chats, Likes) and orientation set to `any`.
+- **Fixes found while building it:**
+  - A closing dialog no longer swallows clicks for 0.3 s.
+  - Pressing Esc as a dialog opens can't also leave the chat.
+- **Tests:** `e2e-desktop` (16 checks: layout at 1024/1280/1440/1920 with no sideways scrolling, shortcuts, two-pane chats, centred dialogs, install button, live resize to phone and tablet).

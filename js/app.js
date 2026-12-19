@@ -20,6 +20,18 @@ const nameAge = p => h`<span>${p.name}<span class="age">, ${ageOf(p.dob) ?? ''}<
 const vbadge = p => p?.verified ? h`<span class="verified" title="Photo verified" aria-label="Verified">✓</span>` : '';
 const place = p => h`${flagOf(p.country)} ${p.city || p.country || ''}`;
 
+// ───────────────────────── Desktop web layout ─────────────────────────
+// From 1024px wide the app becomes a desktop web app: sidebar navigation, the full profile beside the Discover card,
+// and Chats as a list beside the open conversation. Phones and tablets keep the mobile layout.
+const WIDE = matchMedia('(min-width: 1024px)');
+const wide = () => WIDE.matches;
+WIDE.addEventListener?.('change', () => { if (me && document.body.classList.contains('in-app') && $('#view')) { closeSheet(); route(); } });
+
+// Desktop browsers (Chrome, Edge) can install the web app; offer it from the sidebar when the browser allows.
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#nav-install')?.classList.remove('hidden'); });
+addEventListener('appinstalled', () => { installEvt = null; $('#nav-install')?.classList.add('hidden'); toast('Installed — open Sierra Leone Connect from your apps.'); });
+
 // ───────────────────────── Boot ─────────────────────────
 boot().catch(bootFailed);
 
@@ -431,17 +443,29 @@ function shell() {
   document.body.classList.add('in-app');
   $('#root').innerHTML = `<div class="app"><main class="view" id="view"></main>
     <nav class="nav" aria-label="Main">
+      <a class="nav-brand" href="#/discover"><img src="icons/icon.svg" alt="" width="34" height="34"><span>Sierra Leone Connect</span></a>
       <a href="#/discover" data-r="discover">${I.compass}<span>Discover</span></a>
       <a href="#/likes" data-r="likes">${I.heartO}<span>Likes</span><span class="badge hidden" id="b-likes"></span></a>
       <a href="#/chats" data-r="chats">${I.chat}<span>Chats</span><span class="badge hidden" id="b-chats"></span></a>
       <a href="#/me" data-r="me">${I.user}<span>Profile</span></a>
+      <div class="nav-foot">
+        <button type="button" class="nav-mini${installEvt ? '' : ' hidden'}" id="nav-install">⬇ Install the app</button>
+        <button type="button" class="nav-mini" id="nav-keys">⌨ Keyboard shortcuts <kbd>?</kbd></button>
+      </div>
     </nav></div>`;
+  $('#nav-keys').onclick = shortcutsSheet;
+  $('#nav-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch { /* dismissed */ } installEvt = null; $('#nav-install').classList.add('hidden'); };
+  document.onkeydown = shortcuts;
   window.onhashchange = route;
   if (!location.hash.startsWith('#/')) location.hash = '#/discover'; else route();
   api.touchStreak().then(n => { me.streak = n; $('#streak') && ($('#streak').innerHTML = `${I.flame} ${n}`); }).catch(() => {});
   refreshBadges();
   clearInterval(S.badgeTimer); S.badgeTimer = setInterval(refreshBadges, 30000);
-  S.unsubAll?.(); S.unsubAll = api.subscribe('*', () => { refreshBadges(); if (location.hash === '#/chats') renderChats(); });
+  S.unsubAll?.(); S.unsubAll = api.subscribe('*', () => {
+    refreshBadges();
+    if (location.hash === '#/chats') renderChats();
+    else if (wide() && location.hash.startsWith('#/chat/') && $('#chats-root')) chatList($('#chats-root'), S.chatId);
+  });
 }
 
 function route() {
@@ -450,10 +474,47 @@ function route() {
   if (S.recovery) setTimeout(() => passwordSheet(true), 0); // finish the password reset first
   else if (me?.notice) setTimeout(showNotice, 0); // shown on every screen until acknowledged
   const [, r = 'discover', arg] = location.hash.match(/^#\/([a-z]+)\/?(.*)$/) || [];
-  $$('.nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === r || (r === 'chat' && a.dataset.r === 'chats') ? 'page' : 'false'));
+  $$('.nav a[data-r]').forEach(a => a.setAttribute('aria-current', a.dataset.r === r || (r === 'chat' && a.dataset.r === 'chats') ? 'page' : 'false'));
   $('.nav').classList.toggle('hidden', r === 'chat');
   const v = $('#view'); v.scrollTop = 0;
   ({ discover: renderDiscover, likes: renderLikes, chats: renderChats, chat: () => renderChat(decodeURIComponent(arg)), me: renderMe }[r] || renderDiscover)();
+}
+
+// Keyboard shortcuts (mainly for the desktop web app). Typing in a field, an open dialog or a modifier key turns them off.
+function shortcuts(e) {
+  // sheetEls is set the moment a dialog opens (before its slide-in), so keys never leak past a dialog that is still appearing.
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || sheetEls || $('.match-modal')) return;
+  if (e.key === 'Escape' && $('.menu')) { $('.menu').remove(); return; } // an open chat menu closes first
+  const typing = /input|textarea|select/i.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+  const r = (location.hash.match(/^#\/([a-z]+)/) || [])[1] || 'discover';
+  if (typing) { if (e.key === 'Escape' && r === 'chat') { document.activeElement.blur(); } return; }
+  const go = { 1: 'discover', 2: 'likes', 3: 'chats', 4: 'me' }[e.key];
+  if (go) { e.preventDefault(); location.hash = '#/' + go; return; }
+  if (e.key === '?') { e.preventDefault(); shortcutsSheet(); return; }
+  if (r === 'discover') {
+    const k = { ArrowLeft: 'pass', ArrowRight: 'like', ArrowUp: 'super' }[e.key];
+    if (k) { e.preventDefault(); swipeTop(k); }
+    else if (e.key === 'z' || e.key === 'Backspace') { e.preventDefault(); undo(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && S.deck[0] && !document.activeElement?.closest('button, a')) { e.preventDefault(); openProfile(S.deck[0], { actions: true }); }
+  } else if (r === 'chat' || r === 'chats') {
+    if (e.key === 'Escape' && r === 'chat') { location.hash = '#/chats'; return; }
+    if (e.key === '/' && $('#ct')) { e.preventDefault(); $('#ct').focus(); return; }
+    if ((e.key === 'j' || e.key === 'k') && S.matches.length) {
+      e.preventDefault();
+      const list = [...$$('#chats-root a[href^="#/chat/"]')].map(a => a.getAttribute('href'));
+      const at = list.indexOf(location.hash), next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'j' ? 1 : -1)))];
+      if (next) location.hash = next;
+    }
+  }
+}
+function shortcutsSheet() {
+  const row = (k, t) => h`<div class="kbd-row"><span>${t}</span><span>${k.map(x => h`<kbd>${x}</kbd>`)}</span></div>`;
+  openSheet(h`<div class="pad"><h2 style="font-family:var(--display)">Keyboard shortcuts</h2>
+    <h4 class="kbd-h">Anywhere</h4>${row(['1'], 'Discover')}${row(['2'], 'Likes')}${row(['3'], 'Chats')}${row(['4'], 'Profile')}${row(['?'], 'This list')}${row(['Esc'], 'Close a window')}
+    <h4 class="kbd-h">Discover</h4>${row(['←'], 'Pass')}${row(['→'], 'Like')}${row(['↑'], 'Oya! (super like)')}${row(['Z'], 'Undo')}${row(['Enter'], 'Open the full profile')}
+    <h4 class="kbd-h">Chats</h4>${row(['J', 'K'], 'Next / previous conversation')}${row(['/'], 'Write a message')}${row(['Enter'], 'Send (Shift+Enter for a new line)')}${row(['Esc'], 'Back to the list')}
+    <button class="btn btn-ghost btn-block" id="ks-close" style="margin-top:16px">Close</button></div>`);
+  $('#ks-close').onclick = closeSheet;
 }
 
 // Coming back to the app after a while (phone unlocked, tab re-opened): live updates may have been missed.
@@ -486,8 +547,9 @@ const banners = () => [
 // ───────────────────────── Discover ─────────────────────────
 async function renderDiscover() {
   const v = $('#view');
-  v.innerHTML = h`<header class="topbar"><h1>Discover</h1><div class="row" style="flex:0;gap:8px"><span class="streak" id="streak" title="Daily streak">${raw(I.flame)} ${me.streak || 1}</span><button class="iconbtn" id="prefs-btn" aria-label="Discovery filters">${raw(I.sliders)}</button></div></header>
-    <div style="position:absolute;inset:62px 0 0;display:flex;flex-direction:column">
+  v.innerHTML = h`<header class="topbar disc-top"><h1>Discover</h1><div class="row" style="flex:0;gap:8px"><span class="streak" id="streak" title="Daily streak">${raw(I.flame)} ${me.streak || 1}</span><button class="iconbtn" id="prefs-btn" aria-label="Discovery filters">${raw(I.sliders)}</button></div></header>
+    <aside class="dside" id="dside" aria-label="Profile details"></aside>
+    <div class="disc" style="position:absolute;inset:62px 0 0;display:flex;flex-direction:column">
       ${banners()}
       <div id="dq"></div>
       <div class="modes" role="group" aria-label="Who to show">${DECK_MODES.map(m => h`<button class="chip" data-mode="${m.id}" aria-pressed="${S.mode === m.id ? 'true' : 'false'}">${m.icon} ${m.label}</button>`)}</div>
@@ -503,7 +565,6 @@ async function renderDiscover() {
   $('#prefs-btn').onclick = prefsSheet;
   $('.modes').onclick = e => { const b = e.target.closest('[data-mode]'); if (!b) return; S.mode = b.dataset.mode; store.set('slc_mode', S.mode); $$('.modes .chip').forEach(c => c.setAttribute('aria-pressed', c === b)); loadDeck(); };
   $('#acts').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; b.dataset.a === 'undo' ? undo() : swipeTop(b.dataset.a); };
-  document.onkeydown = e => { if (!location.hash.startsWith('#/discover') || $('.sheet.show') || /input|textarea|select/i.test(document.activeElement.tagName)) return; if (e.key === 'ArrowLeft') swipeTop('pass'); if (e.key === 'ArrowRight') swipeTop('like'); if (e.key === 'ArrowUp') swipeTop('super'); };
   await loadDeck();
   drawDailyQuestion();
 }
@@ -551,10 +612,27 @@ function drawDeck() {
       <div class="row" style="max-width:320px;margin:16px auto 0"><button class="btn btn-ghost btn-sm" id="e-world">🌍 Go worldwide</button><button class="btn btn-ghost btn-sm" id="e-prefs">Adjust filters</button></div></div>`;
     $('#e-world').onclick = () => { S.mode = 'worldwide'; store.set('slc_mode', S.mode); renderDiscover(); };
     $('#e-prefs').onclick = prefsSheet;
+    drawSide();
     return;
   }
   deck.innerHTML = [S.deck[1] && cardHTML(S.deck[1], false), cardHTML(S.deck[0], true)].filter(Boolean).join('');
   bindCard(deck.querySelector('.card[tabindex]'), S.deck[0]);
+  drawSide();
+}
+
+// Desktop: the person on top of the deck, in full, beside the card — no need to open their profile.
+function drawSide() {
+  const side = $('#dside'); if (!side) return;
+  const p = S.deck[0];
+  if (!wide() || !p) { side.innerHTML = wide() ? h`<div class="empty"><p>Profiles you're shown appear here in full.</p></div>` : ''; return; }
+  side.innerHTML = h`<div class="dside-in">${raw(profileBody(p, { likeable: true }))}
+    <p class="dside-tip">Like a photo or answer to send a comment with your like. <kbd>←</kbd> pass · <kbd>→</kbd> like · <kbd>↑</kbd> Oya!</p>
+    <div style="text-align:center;padding:4px 0 18px"><button class="link" id="ds-report" style="color:var(--dim)">Report or block ${p.name}</button></div></div>`;
+  side.scrollTop = 0;
+  $('#ds-report', side).onclick = () => reportSheet(p);
+  bindVoice(side);
+  $('[data-q-open]', side)?.addEventListener('click', () => questionsSheet());
+  $$('[data-like]', side).forEach(b => b.onclick = () => likeComment(p, b.dataset.like, false));
 }
 
 function bindCard(card, p) {
@@ -642,7 +720,7 @@ function openSheet(html, onClose) {
   // Keyboard users: focus moves into the sheet, Tab stays inside it, Escape closes it, focus returns afterwards.
   const focusables = () => [...sh.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);
   const esc_ = e => {
-    if (e.key === 'Escape' && !sh.dataset.locked) closeSheet();
+    if (e.key === 'Escape' && !sh.dataset.locked) { e.preventDefault(); closeSheet(); } // the Esc is used up: it must not also leave the chat
     if (e.key === 'Tab') { const f = focusables(); if (!f.length) return; const first = f[0], last = f[f.length - 1];
       if (!sh.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
@@ -873,10 +951,26 @@ async function renderLikes(tab = S.likesTab || 'liked') {
 }
 
 // ───────────────────────── Chats ─────────────────────────
-async function renderChats() {
+// Desktop: Chats is two panes. The list stays put while you switch conversations; the right pane shows the open one.
+function chatSplit() {
   const v = $('#view');
-  if (!$('#chats-root')) v.innerHTML = h`<header class="topbar"><h1>Chats</h1></header><div id="chats-root"><div class="spinner"></div></div>`;
-  const el = $('#chats-root');
+  if (!$('#view > .split')) v.innerHTML = h`<div class="split"><aside class="split-list" aria-label="Conversations"><header class="topbar"><h1>Chats</h1></header><div id="chats-root"><div class="spinner"></div></div></aside><section class="split-main" id="thread"></section></div>`;
+  return { list: $('#chats-root'), thread: $('#thread') };
+}
+
+async function renderChats() {
+  if (wide()) {
+    const { list, thread } = chatSplit();
+    S.chatId = null;
+    thread.innerHTML = h`<div class="empty split-empty"><div class="big">💬</div><h2>Your conversations</h2><p>Choose a chat on the left. New connections expire after 72 hours, so say hi soon.</p><p class="dside-tip"><kbd>J</kbd> <kbd>K</kbd> move between chats · <kbd>/</kbd> write</p></div>`;
+    return chatList(list, null);
+  }
+  const v = $('#view');
+  if (!$('#chats-root') || $('#view > .split')) v.innerHTML = h`<header class="topbar"><h1>Chats</h1></header><div id="chats-root"><div class="spinner"></div></div>`;
+  return chatList($('#chats-root'), null);
+}
+
+async function chatList(el, activeId) {
   try {
     const ms = S.matches = await api.matches();
     const fresh = ms.filter(m => !m.last), convs = ms.filter(m => m.last);
@@ -884,7 +978,7 @@ async function renderChats() {
     el.innerHTML = h`${fresh.length ? h`<div class="section-t">New connections <span style="text-transform:none;font-weight:600;color:var(--dim)">· say hi before they expire</span></div><div class="new-matches">${fresh.map(m => { const left = expiryLeft(m.expiresAt); return h`<a class="nm" href="#/chat/${encodeURIComponent(m.id)}" style="color:inherit;text-decoration:none"><div class="av ${left && left.urgent ? 'urgent' : ''}" style="${bg(photo(m.other))}"></div>${m.other.name}${left ? h`<span class="exp ${left.urgent ? 'urgent' : ''}">⏳ ${left.t}</span>` : ''}</a>`; })}</div>` : ''}
       ${convs.length ? h`<div class="section-t">Messages</div>${convs.map(m => {
         const mine = m.last.from === me.id;
-        return h`<a class="conv" href="#/chat/${encodeURIComponent(m.id)}" style="color:inherit;text-decoration:none"><div class="av ${isOnline(m.other.lastActive) ? 'online' : ''}" style="${bg(photo(m.other))}"></div>
+        return h`<a class="conv${m.id === activeId ? ' active' : ''}" href="#/chat/${encodeURIComponent(m.id)}" ${m.id === activeId ? raw('aria-current="true"') : ''} style="color:inherit;text-decoration:none"><div class="av ${isOnline(m.other.lastActive) ? 'online' : ''}" style="${bg(photo(m.other))}"></div>
           <div class="body"><div class="nm2">${m.other.name} ${vbadge(m.other)}</div><div class="pv ${m.unread ? 'unread' : ''}">${mine ? 'You: ' : ''}${m.last.body}</div></div>
           <div class="when">${timeAgo(m.last.at)}${m.unread ? h`<span class="badge">${m.unread}</span>` : !mine ? h`<span class="yourturn">Your turn</span>` : ''}</div></a>`;
       })}` : ''}`;
@@ -892,7 +986,9 @@ async function renderChats() {
 }
 
 async function renderChat(id) {
-  const v = $('#view');
+  S.chatId = id;
+  let v = $('#view');
+  if (wide()) { const sp = chatSplit(); v = sp.thread; chatList(sp.list, id); }
   v.innerHTML = '<div class="spinner"></div>';
   let m = S.matches.find(x => x.id === id);
   if (!m) { S.matches = await api.matches().catch(() => []); m = S.matches.find(x => x.id === id); }
@@ -966,7 +1062,7 @@ async function renderChat(id) {
     $$('[data-rep]', box).forEach(b => b.onclick = () => reportSheet(o, b.dataset.rep));
     $$('.vplay', box).forEach(b => b.onclick = () => playVoice(b.dataset.media, b));
     $$('.tot-opt:not([disabled])', box).forEach(b => b.onclick = async () => {
-      try { const msg = await api.send(id, '', { kind: 'game_ans', meta: { ref: b.dataset.ref, pick: +b.dataset.pick } }); msgs.push(msg); draw(); } catch (e) { toast(e.message, 'error'); }
+      try { push(await api.send(id, '', { kind: 'game_ans', meta: { ref: b.dataset.ref, pick: +b.dataset.pick } })); } catch (e) { toast(e.message, 'error'); }
     });
     if ($('#c-extend')) $('#c-extend').onclick = async () => { try { const r = await api.extendMatch(id); m.expiresAt = r.expiresAt; m.extended = true; toast('Extended by 3 days ⏳'); draw(); } catch (e) { toast(e.message, 'error'); } };
     box.scrollTop = box.scrollHeight;
@@ -982,7 +1078,9 @@ async function renderChat(id) {
     if (Date.now() - lastTyping > 2500) { lastTyping = Date.now(); api.typing?.(id); }
   };
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#comp').requestSubmit(); } };
-  const push = msg => { if (!msgs.some(x => x.id === msg.id)) msgs.push(msg); m.expiresAt = null; draw(); };
+  // Desktop: the conversation list beside the chat shows the latest message too (debounced: one refresh per burst).
+  const syncList = debounce(() => { if (wide() && S.chatId === id && $('#chats-root')) chatList($('#chats-root'), id); }, 400);
+  const push = msg => { if (!msgs.some(x => x.id === msg.id)) msgs.push(msg); m.expiresAt = null; draw(); syncList(); };
   $('#comp').onsubmit = async e => {
     e.preventDefault();
     const body = ta.value.trim(); if (!body) return;

@@ -150,6 +150,7 @@ select.input option { background: var(--bg2); }
 /* ---------- Profile sheet ---------- */
 .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; opacity: 0; transition: opacity .25s; }
 .sheet-bg.show { opacity: 1; }
+.sheet-bg:not(.show), .sheet:not(.show) { pointer-events: none; } /* a closing dialog no longer swallows clicks */
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; max-height: 94dvh; overflow-y: auto; background: var(--bg2); border-radius: 26px 26px 0 0; z-index: 51; transform: translateY(100%); transition: transform .32s cubic-bezier(.2,.8,.2,1); padding-bottom: calc(20px + var(--safe-b)); }
 .sheet.show { transform: none; }
 .sheet .grab { width: 44px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); margin: 10px auto; }
@@ -382,3 +383,85 @@ a.btn { text-decoration: none; } .btn-ghost { color: var(--text); }
 
 .empty h1, .empty h2, .lock h2 { font-size: 1.17em; }
 .empty h1 { font-family: var(--display); color: var(--text); margin: 10px 0 6px; }
+
+/* ═══════════════ Desktop web app (≥1024px). The mobile layout above is unchanged. ═══════════════ */
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: rgba(255,255,255,.06); font: 600 12px/1.6 var(--body, inherit); text-align: center; color: var(--text); }
+.nav a.nav-brand, .nav-foot, .dside { display: none; }
+.kbd-h { margin: 18px 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.kbd-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.kbd-row kbd + kbd { margin-left: 4px; }
+.dside-tip { color: var(--dim); font-size: 12.5px; text-align: center; margin: 10px 16px; }
+
+@media (min-width: 1024px) {
+  body.in-app { background: radial-gradient(900px 600px at 0 0, rgba(30,181,58,.14), transparent), radial-gradient(900px 600px at 100% 100%, rgba(0,114,198,.16), transparent), #040A07; }
+  .app { max-width: 1480px; display: grid; grid-template-columns: 248px minmax(0, 1fr); grid-template-rows: 100dvh; border: 0 !important; box-shadow: none !important; background: transparent; }
+  .app > .view { grid-column: 2; grid-row: 1; background: var(--bg); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+
+  /* Sidebar navigation */
+  .nav, .nav.hidden { grid-column: 1; grid-row: 1; display: flex !important; flex-direction: column; gap: 4px; padding: 22px 14px; border-top: 0; background: transparent; backdrop-filter: none; }
+  .nav a[data-r] { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; font-size: 15.5px; justify-items: start; }
+  .nav a[data-r]:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  .nav a[data-r][aria-current="page"] { background: rgba(30,181,58,.13); }
+  .nav a svg { width: 24px; height: 24px; }
+  .nav .badge { position: static; margin-left: auto; }
+  .nav a.nav-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 22px; justify-items: start; color: var(--text); text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  .nav-brand img { border-radius: 10px; }
+  .nav-foot { display: grid; gap: 6px; margin-top: auto; }
+  .nav-mini { text-align: left; padding: 9px 12px; border-radius: 12px; color: var(--dim); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .nav-mini:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  .nav-mini.hidden { display: none; }
+
+  .topbar { padding: 18px 24px 12px; }
+  .topbar h1 { font-size: 28px; }
+  .pad { padding: 0 24px 32px; }
+
+  /* Discover: card and actions on the left, the whole profile on the right */
+  .disc { right: 420px !important; }
+  .disc-top { margin-right: 420px; }
+  .disc .deck { margin: 0 auto; width: min(100%, 480px); }
+  .disc .modes, .disc .banner, .disc #dq { width: min(100% - 48px, 560px); margin-left: auto; margin-right: auto; padding-left: 0; padding-right: 0; }
+  .disc #dq > * { margin-left: 0; margin-right: 0; }
+  .dside { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 420px; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg2); }
+  .dside-in { padding-top: 12px; }
+  .dside .pv-photo { border-radius: 18px; margin: 0 16px 14px; }
+  .dside .empty { padding-top: 40vh; }
+  .card .more { display: none; } /* the profile is already open beside the card */
+  .card { cursor: grab; } .card.dragging { cursor: grabbing; }
+
+  /* Likes and top picks: more columns */
+  .grid2 { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  #lk, .seg { max-width: 1100px; }
+  .seg { max-width: 420px; margin-left: 24px; }
+
+  /* Chats: list + conversation */
+  .split { display: grid; grid-template-columns: 360px minmax(0, 1fr); height: 100%; }
+  .split-list { overflow-y: auto; border-right: 1px solid var(--line); }
+  .split-main { position: relative; height: 100%; min-height: 0; overflow: hidden; }
+  .split-main .chat { height: 100%; }
+  .split-empty { padding-top: 26vh; }
+  .split .chat-head > a.iconbtn { display: none; } /* no "back" — the list is right there */
+  .conv { border-radius: 14px; margin: 0 8px; padding-left: 10px !important; padding-right: 10px !important; }
+  .conv:hover { background: rgba(255,255,255,.04); }
+  .conv.active { background: rgba(30,181,58,.12); }
+  .msgs { padding: 18px 28px; }
+  .bubble { max-width: min(78%, 560px); }
+  .composer { padding: 12px 20px 16px; }
+
+  /* Profile page: a centred column */
+  .me-head, .card-sec, .banner:not(.disc .banner) { max-width: 760px; }
+  .me-head { margin: 0 auto; padding: 10px 24px 20px; }
+  .card-sec { margin: 0 auto 16px; }
+  #view > .banner { margin: 0 auto 12px; }
+
+  /* Dialogs: centred windows instead of bottom sheets */
+  .sheet { top: 50%; bottom: auto; left: 50%; right: auto; width: min(600px, calc(100vw - 48px)); max-width: none; max-height: min(88dvh, 860px); border-radius: 24px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); transform: translate(-50%, -46%) scale(.98); opacity: 0; transition: transform .22s ease, opacity .22s ease; padding-bottom: 20px; }
+  .sheet.show { transform: translate(-50%, -50%); opacity: 1; }
+  .sheet .grab { display: none; }
+  .sheet .pv-photo { aspect-ratio: auto; height: min(52dvh, 480px); }
+  .sheet > :nth-child(2) { margin-top: 14px; }
+
+  /* Onboarding and the consent screen: a card in the middle of the page */
+  .onb { max-width: 640px; min-height: auto; margin: 4vh auto; border: 1px solid var(--line); border-radius: 26px; background: var(--bg); box-shadow: var(--shadow); overflow: hidden; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+@media (min-width: 1300px) { .disc { right: 460px !important; } .disc-top { margin-right: 460px; } .dside { width: 460px; } }
